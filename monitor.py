@@ -5,6 +5,7 @@ except ImportError:
     curses = None
 import csv
 import glob
+import json
 import os
 import shutil
 import socket
@@ -16,6 +17,7 @@ from collections import deque
 from pathlib import Path
 
 from monitor_cycle import PageCycle
+from monitor_health import sensor_metrics
 
 NET = Path("/sys/class/net")
 GIB = 1024 ** 3
@@ -236,11 +238,13 @@ class Telemetry:
             storage = shutil.disk_usage(storage_path)
         except OSError:
             storage = None
-        gpu_query = "name,utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw"
+        gpu_query = "name,utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw,fan.speed"
         gpu_output = command([self.nvidia, f"--query-gpu={gpu_query}", "--format=csv,noheader,nounits"]) if self.nvidia else ""
         gpu_row = next(csv.reader(gpu_output.splitlines()), [])
         gpu_name = gpu_row[0].strip() if gpu_row else ""
         gpu = ([number(value.strip()) for value in gpu_row[1:]] + [None] * 5)[:5]
+        gpu_fan = number(gpu_row[6].strip()) if len(gpu_row) > 6 else None
+        sensors = sensor_metrics()
         uptime, load = system_times()
         process_time = time.monotonic()
         processes = process_counters() if PAGE else {}
@@ -253,6 +257,13 @@ class Telemetry:
         recent = [value for key in ("rx", "tx") for value in self.hist[key] if value is not None]
         network_scale = max(1.0, speed or 0, max(recent, default=0))
         self.previous = dict(time=now, cpu=counters, interface=interface_name, rx=rx, tx=tx, disks=disks, processes=processes, process_time=process_time)
+        package_tools = {"apt", "apt-get", "aptitude", "dpkg", "unattended-upgr", "dnf", "dnf5",
+                         "rpm", "yum", "pacman", "zypper", "apk", "packagekitd"}
+        transfer_tools = {"curl", "wget", "wget2", "aria2c", "rsync", "scp", "sftp",
+                          "rclone", "git-remote-http", "transmission-da", "axel"}
+        names = {entry[0].lower() for entry in processes.values()}
+        package_activity = sorted(names & package_tools)
+        transfer_activity = sorted(names & transfer_tools)
         return locals()
 
 
@@ -260,8 +271,12 @@ class Dashboard:
     def __init__(self, window):
         self.win = window
         self.telemetry = Telemetry()
-        initial = int(sys.argv[1]) if len(sys.argv) == 2 and sys.argv[1] in {"1", "2", "3"} else 1
+        choices = {str(page) for page in range(1, 10)}
+        initial = int(sys.argv[1]) if len(sys.argv) == 2 and sys.argv[1] in choices else 1
+        self.features = None
         self.cycle = PageCycle(initial)
+        if len(sys.argv) == 2 and sys.argv[1] in choices:
+            self.cycle.manual(initial)
         self.scroll = 0
         palette = (curses.COLOR_CYAN, curses.COLOR_GREEN, curses.COLOR_BLUE,
                    curses.COLOR_MAGENTA, curses.COLOR_YELLOW, curses.COLOR_WHITE)
@@ -274,6 +289,9 @@ class Dashboard:
                 pass
             for pair, color in enumerate(palette, 1):
                 curses.init_pair(pair, color, background)
+            curses.init_pair(7, curses.COLOR_BLACK, curses.COLOR_WHITE)
+            if curses.COLOR_PAIRS > 8:
+                curses.init_pair(8, curses.COLOR_WHITE, curses.COLOR_RED)
             styles = [curses.color_pair(index) for index in range(1, 7)]
         else:
             styles = [curses.A_NORMAL] * len(palette)
@@ -297,12 +315,24 @@ class Dashboard:
                 pass
 
     def navigation(self, y, x):
-        selected = 4 if self.cycle.automatic else self.cycle.page
-        for index, label in enumerate(("1 Canlı İzleme", "2 Donanım", "3 Aygıtlar", "4 Otomatik"), 1):
-            style = self.cyan | self.bold | curses.A_REVERSE if index == selected else self.white | self.bold
+        selected = 0 if self.cycle.automatic else self.cycle.page
+        labels = ("1 Canlı İzleme", "2 Donanım", "3 Aygıtlar", "4 Sağlık", "5 Geçmiş",
+                  "6 Sunucular", "7 Güncellemeler", "8 Servis ve Yedek", "9 Rapor", "0 Otomatik")
+        _, cols = self.win.getmaxyx()
+        first = x
+        limit = min(cols - 2, first + 190)
+        for number, label in enumerate(labels, 1):
             label = f" {label} "
+            if x != first and x + len(label) >= limit:
+                y += 1
+                x = first
+            active = number % 10 == selected
+            style = self.white | self.bold
+            if active:
+                style = curses.color_pair(7) if curses.has_colors() and curses.COLOR_PAIRS > 7 else curses.A_REVERSE
             self.text(y, x, label, style)
-            x += len(label) + 2
+            x += len(label) + 1
+        return y
 
     def right(self, y, right, text, style=0):
         self.text(y, right - len(text) + 1, text, style)
@@ -345,31 +375,57 @@ class Dashboard:
             self.win.vline(y + height - size, x + i, glyph, size, style | self.bold)
         self.win.hline(y + height, x, curses.ACS_HLINE, width, self.blue)
 
-    def quick(self, y, x, width, label, value, detail, fraction, color):
+    def heat_style(self, temperature):
+        if temperature is None:
+            return self.white | curses.A_DIM
+        if temperature >= 90:
+            return curses.color_pair(8) | self.bold if curses.has_colors() and curses.COLOR_PAIRS > 8 else self.pink | self.bold
+        if temperature >= 75:
+            return self.yellow | self.bold
+        return self.green | self.bold
+
+    def draw_fan(self, y, x, speed, color):
+        blades = (("\\\\ | /", "  o  ", "/ | \\\\"), ("  |  ", "- o -", "  |  "),
+                  ("/ | \\\\", "  o  ", "\\\\ | /"), (" -|- ", "  o  ", " -|- "))
+        phase = int(time.monotonic() // 2) % len(blades) if speed and speed > 0 else 0
+        for row, glyph in enumerate(blades[phase], y):
+            self.text(row, x, glyph, color | self.bold)
+        label = "Ölçüm yok" if speed is None else f"{speed:.0f}%"
+        self.text(y + 3, x - 2, label, color)
+
+    def quick(self, y, x, width, label, value, detail, fraction, color, icon):
         self.box(y, x, 7, width, label)
-        self.text(y + 2, x + 3, value, color | self.bold, width - 6)
-        self.text(y + 3, x + 3, detail, self.white, width - 6)
+        self.text(y + 2, x + 3, value, color | self.bold, width - 13)
+        self.text(y + 3, x + 3, detail, self.white, width - 13)
+        for row, glyph in enumerate(icon, y + 1):
+            self.text(row, x + width - 8, glyph, color | self.bold, 6)
         self.bar(y + 5, x + 3, width - 6, fraction, color)
 
     def display(self, data):
         self.win.erase()
         rows, cols = self.win.getmaxyx()
-        if rows < 64 or cols < 132:
+        if rows < 64 or cols < 156:
             title = "Ortaksistem Os Panel | Canlı İzleme"
             self.text(1, 2, title, self.cyan | self.bold)
-            self.navigation(3, 2)
+            content_y = self.navigation(3, 2) + 2
             items = (
                 f"CPU {format_value(data['loads'].get('cpu', 0) * 100, '%') if data['loads'].get('cpu') is not None else '--'}",
                 f"RAM {data['ram_used']/GIB:.1f} / {data['ram']/GIB:.1f} GiB",
                 f"GPU {format_value(data['gpu'][0], '%')} | VRAM {format_value(data['gpu'][1], ' MiB')}",
                 f"Ağ ({data['interface_name'] or '--'}) RX {format_value(data['received'], ' Mbit/s')} | TX {format_value(data['sent'], ' Mbit/s')}",
+                f"CPU {format_value(data['sensors'].get('cpu_temperature'), ' °C')}  |  GPU {format_value(data['gpu'][3], ' °C')}  |  Fan {format_value(data['gpu_fan'], '%', 0)}",
+                self.transfer_text(data),
+                self.activity_text(data),
                 f"Uptime {uptime_label(data['uptime'])} | Yük 1/5/15 dk {load_label(data['load'])}",
             )
-            for index, line in enumerate(items, 5):
+            for index, line in enumerate(items, content_y):
                 self.text(index, 2, line, self.white | self.bold)
             if rows >= 17:
-                self.draw_processes(data, 10, 2, cols-4, min(3, rows-14))
-            self.text(min(rows-2, 18), 2, "Tab: Sonraki sayfa  |  Q: Çıkış", self.cyan)
+                self.draw_processes(data, content_y + len(items) + 1, 2, cols-4,
+                                    min(3, max(0, rows-content_y-len(items)-4)))
+            notice = self.features.notice() if self.features else ""
+            self.text(rows-3, 2, notice, self.yellow | self.bold)
+            self.text(rows-2, 2, "0 Otomatik   |   Tab Geçiş   |   Q Çıkış", self.cyan)
             self.win.refresh()
             return
 
@@ -381,7 +437,8 @@ class Dashboard:
         gutter = 4
         column = (width - gutter) // 2
         mid = left + column + gutter
-        small = (width - 3 * gutter) // 4
+        small = (width - 5 * gutter) // 6
+        tile_left = left + (width - 6 * small - 5 * gutter) // 2
         cpu = data["loads"].get("cpu")
         gpu, vram, vram_total, temp, power = data["gpu"]
         ram, used, cache = data["ram"], data["ram_used"], data["cache"]
@@ -391,18 +448,30 @@ class Dashboard:
         self.text(top, left, "Ortaksistem Os Panel  /  Canlı İzleme", self.cyan | self.bold)
         self.right(top, right, time.strftime("%d.%m.%Y  %H:%M:%S"), self.white | self.bold)
         self.navigation(top + 2, left)
-        self.right(top + 2, right, self.telemetry.os_name[:max(14, width-64)], self.cyan)
+        notice = self.features.notice() if self.features else ""
+        if notice:
+            self.right(top, right - 24, notice[:56], self.yellow | self.bold)
         self.win.hline(top + 3, left, curses.ACS_HLINE, width, self.blue | self.bold)
 
+        disk_use = storage.used / storage.total if storage and storage.total else None
         tiles = (
-            ("CPU", format_value(cpu * 100 if cpu is not None else None, "%"), f"{len(data['loads']) - int('cpu' in data['loads'])} mantıksal işlemci", cpu, self.cyan),
-            ("RAM", f"{used / GIB:.1f} / {ram / GIB:.1f} GiB", f"Önbellek  {cache / GIB:.1f} GiB", used / ram if ram else None, self.green),
-            ("GPU", format_value(gpu, "%", 0), f"VRAM  {format_value(vram, ' MiB', 0)}", gpu / 100 if gpu is not None else None, self.pink),
-            ("AĞ", format_value(speed, " Mbit/s", 0), data["interface_name"] or "Arayüz okunamadı",
-             data["received"] / data["network_scale"] if data["received"] is not None else None, self.green),
+            ("CPU", format_value(cpu * 100 if cpu is not None else None, "%"),
+             f"{len(data['loads']) - int('cpu' in data['loads'])} işlemci", cpu, self.cyan,
+             ("+===+", "|[:] |", "+===+")),
+            ("RAM", f"{used / GIB:.1f} GiB", f"/ {ram / GIB:.0f} GiB", used / ram if ram else None, self.green,
+             ("+---+", "|::: |", "+-++-")),
+            ("GPU", format_value(gpu, "%", 0), format_value(temp, " °C"),
+             gpu / 100 if gpu is not None else None, self.pink, ("+---+", "|o o|", "+---+")),
+            ("VRAM", format_value(vram, " MiB", 0), format_value(vram_total, " MiB", 0),
+             vram / vram_total if vram is not None and vram_total else None, self.cyan, ("+---+", "|===|", "+---+")),
+            ("DİSK", format_value(disk_use*100 if disk_use is not None else None, "%"),
+             format_value(storage.free/GIB if storage else None, " GiB boş", 0), disk_use, self.green, ("+---+", "| o |", "+===+")),
+            ("AĞ", format_value(speed, " Mbit/s", 0), data["interface_name"] or "Arayüz yok",
+             data["received"] / data["network_scale"] if data["received"] is not None else None,
+             self.cyan, ("  ^  ", "^ | v", "  v  ")),
         )
         for index, tile in enumerate(tiles):
-            self.quick(top + 5, left + index * (small + gutter), small, *tile)
+            self.quick(top + 5, tile_left + index * (small + gutter), small, *tile)
 
         upper = top + 14
         self.box(upper, left, 16, column, "İŞLEMCİ   /   CPU")
@@ -423,6 +492,12 @@ class Dashboard:
             self.right(cy, cx + step - 2, format_value(load * 100 if load is not None else None, "%", 0), self.white)
 
         self.text(upper + 13, left + 3, f"{self.telemetry.cpu_name}  |  İlk {min(16, len(threads))}/{len(threads)} işlemci", self.white, column - 6)
+        cpu_temp = data["sensors"].get("cpu_temperature")
+        fan = next((item for item in data["sensors"].get("fans", [])
+                    if "cpu" in item.get("label", "").casefold()), None)
+        fan_text = f"{fan['label']} {fan['rpm']:.0f} RPM" if fan else "CPU fanı ölçümü yok"
+        self.text(upper + 14, left + 3, f"CPU {format_value(cpu_temp, ' °C')}   |   {fan_text}", self.heat_style(cpu_temp), column-29)
+        self.bar(upper + 14, left + column - 24, 20, cpu_temp / 100 if cpu_temp is not None else None, self.heat_style(cpu_temp))
         self.text(upper + 2, mid + 3, "GPU yükü  |  Son 3 dk", self.white)
         gpu_avg, gpu_peak = self.trend("gpu", column - 6)
         gpu_now = format_value(gpu, "%", 0)
@@ -431,7 +506,10 @@ class Dashboard:
         self.text(upper + 9, mid + 3, "VRAM", self.white)
         self.right(upper + 9, right - 3, f"{format_value(vram, ' MiB', 0)} / {format_value(vram_total, ' MiB', 0)}", self.pink | self.bold)
         self.bar(upper + 10, mid + 3, column - 6, vram / vram_total if vram is not None and vram_total else None, self.pink)
-        self.text(upper + 12, mid + 3, f"Sıcaklık  {format_value(temp, ' °C')}    |    Güç  {format_value(power, ' W')}", self.white)
+        self.text(upper + 12, mid + 3, f"Sıcaklık {format_value(temp, ' °C')}   |   Güç {format_value(power, ' W')}",
+                  self.heat_style(temp), column - 25)
+        self.bar(upper + 13, mid + 3, max(12, column-25), temp / 100 if temp is not None else None, self.heat_style(temp))
+        self.draw_fan(upper + 11, right - 12, data["gpu_fan"], self.pink if data["gpu_fan"] is not None else self.white | curses.A_DIM)
 
         lower = top + 31
         self.box(lower, left, 16, column, "BELLEK   /   DEPOLAMA")
@@ -459,16 +537,37 @@ class Dashboard:
             self.text(lower + 14, mid + 3, f"Yakın dönem tepe   RX {rx_peak} / TX {tx_peak} Mbit/s", self.white)
 
         hero = top + 48
-        self.box(hero, left, 11, width, "SİSTEM DURUMU")
-        self.text(hero+2, left+3, f"Çalışma süresi  {uptime_label(data['uptime'])}", self.white | self.bold)
-        self.right(hero+2, right-3, f"Sistem yükü 1 / 5 / 15 dk   {load_label(data['load'])}", self.white | self.bold)
-        self.draw_processes(data, hero+4, left+3, width-6)
-        if data["processes"]:
-            self.text(hero+9, left+3, f"Okunabilen süreç: {len(data['processes'])}  |  %100 CPU = bir çekirdek",
-                      self.white | curses.A_DIM)
+        self.box(hero, left, 11, width, "AKTARIMLAR VE İŞLEMLER")
+        self.text(hero + 2, left + 3, self.transfer_text(data), self.green | self.bold, column - 6)
+        meter_width = max(6, (column - 12) // 2)
+        scale = data["network_scale"]
+        self.bar(hero + 3, left + 3, meter_width, data["received"] / scale if data["received"] is not None else None, self.green)
+        self.bar(hero + 3, left + 6 + meter_width, meter_width,
+                 data["sent"] / scale if data["sent"] is not None else None, self.cyan)
+        self.text(hero + 4, left + 3, self.activity_text(data), self.white, column - 6)
+        rx_total = format_value(data["rx"] / GIB if data["rx"] is not None else None, " GiB", 2)
+        tx_total = format_value(data["tx"] / GIB if data["tx"] is not None else None, " GiB", 2)
+        self.text(hero + 6, left + 3, f"Arayüz sayaçları  İndirilen {rx_total}  |  Yüklenen {tx_total}", self.white, column - 6)
+        self.text(hero + 8, left + 3, f"Süre {uptime_label(data['uptime'])}  |  Yük 1/5/15 dk {load_label(data['load'])}", self.white, column - 6)
+        self.draw_processes(data, hero + 3, mid + 2, column - 6)
         self.text(top + 60, left, "Tab  Sonraki sayfa   |   Q  Çıkış", self.cyan)
         self.right(top + 60, right, "2 sn yenileme", self.white)
         self.win.refresh()
+
+    @staticmethod
+    def transfer_text(data):
+        down = data["received"]
+        up = data["sent"]
+        return (f"İNDİRME  {format_value(down / 8 if down is not None else None, ' MB/sn')}   |   "
+                f"YÜKLEME  {format_value(up / 8 if up is not None else None, ' MB/sn')}")
+
+    @staticmethod
+    def activity_text(data):
+        if data["package_activity"]:
+            return "Paket işlemi görülüyor  |  " + ", ".join(data["package_activity"])
+        if data["transfer_activity"]:
+            return "Görülen aktarım araçları  |  " + ", ".join(data["transfer_activity"])
+        return "Aktarım aracı veya paket işlemi görülmedi."
 
     def draw_processes(self, data, y, x, width, count=3):
         if width < 48:
@@ -489,40 +588,69 @@ class Dashboard:
                 self.right(row, position+column-3, value, self.green | self.bold)
 
     def run(self):
+        from monitor_features import Features
         from monitor_hardware import inventory_page
 
+        self.features = Features()
         previous_page = None
-        while True:
-            started = time.monotonic()
-            sample = self.telemetry.sample()
-            page = self.cycle.advance()
-            if page != previous_page:
-                self.scroll = 0
-            previous_page = page
-            if page == 1:
-                self.display(sample)
-            else:
-                inventory_page(self, page)
-            remaining = max(0, 2 - (time.monotonic() - started))
-            self.win.timeout(self.cycle.wait_ms(int(remaining * 1000)))
-            key = self.win.getch()
-            if key in (ord("q"), ord("Q")):
-                return
-            if key in (ord("1"), ord("2"), ord("3")):
-                self.scroll = 0
-                self.cycle.manual(int(chr(key)))
-            elif key == ord("4"):
-                self.scroll = 0
-                self.cycle.start_automatic()
-            elif key == 9:
-                self.scroll = 0
-                self.cycle.manual(page % 3 + 1)
-            elif page != 1:
-                jump = max(1, self.win.getmaxyx()[0] - 8)
-                amounts = {curses.KEY_UP: -1, curses.KEY_DOWN: 1, curses.KEY_PPAGE: -jump, curses.KEY_NPAGE: jump}
-                if key in amounts:
-                    self.cycle.manual(page)
-                    self.scroll = max(0, self.scroll + amounts[key])
+        try:
+            while True:
+                started = time.monotonic()
+                sample = self.telemetry.sample()
+                page = self.cycle.advance()
+                self.features.tick(sample, page)
+                if page != previous_page:
+                    self.scroll = 0
+                previous_page = page
+                if page == 1:
+                    self.display(sample)
+                elif page in (2, 3):
+                    inventory_page(self, page)
+                else:
+                    self.features.render(self, page, sample)
+                remaining = max(0, 2 - (time.monotonic() - started))
+                self.win.timeout(self.cycle.wait_ms(int(remaining * 1000)))
+                key = self.win.getch()
+                if key in (ord("q"), ord("Q")):
+                    return
+                if ord("1") <= key <= ord("9"):
+                    self.scroll = 0
+                    self.cycle.manual(int(chr(key)))
+                elif key == ord("0"):
+                    self.scroll = 0
+                    self.cycle.start_automatic()
+                elif key == 9:
+                    self.scroll = 0
+                    self.cycle.manual(self.cycle.next_page(page))
+                elif page == 9 and key in (ord("e"), ord("E"), ord("c"), ord("C")):
+                    self.features.export(sample, kind="csv" if key in (ord("c"), ord("C")) else "json")
+                elif page != 1:
+                    jump = max(1, self.win.getmaxyx()[0] - 8)
+                    amounts = {curses.KEY_UP: -1, curses.KEY_DOWN: 1, curses.KEY_PPAGE: -jump, curses.KEY_NPAGE: jump}
+                    if key in amounts:
+                        self.cycle.manual(page)
+                        self.scroll = max(0, self.scroll + amounts[key])
+        finally:
+            self.features.close()
+
+
+def snapshot():
+    telemetry = Telemetry()
+    telemetry.sample()
+    time.sleep(0.25)
+    data = telemetry.sample()
+    cpu = data["loads"].get("cpu")
+    gpu, used, total, _, _ = data["gpu"]
+    disk = data["storage"]
+    return {
+        "name": telemetry.host,
+        "cpu": round(cpu * 100, 1) if cpu is not None else None,
+        "ram": {"used_gib": round(data["ram_used"] / GIB, 2), "total_gib": round(data["ram"] / GIB, 2)},
+        "disk": {"used_gib": round(disk.used/GIB, 2), "total_gib": round(disk.total/GIB, 2),
+                 "free_gib": round(disk.free/GIB, 2)} if disk else None,
+        "gpu": {"name": data["gpu_name"], "utilization_pct": gpu, "used_mib": used, "total_mib": total},
+        "network": {"interface": data["interface_name"], "rx_mbps": data["received"], "tx_mbps": data["sent"]},
+    }
 
 
 def main():
@@ -532,6 +660,9 @@ def main():
     if curses is None:
         print("İzleme paneli için Python curses modülü gerekiyor.", file=sys.stderr)
         return 1
+    if sys.argv[1:] == ["--snapshot"]:
+        print(json.dumps(snapshot(), ensure_ascii=False, allow_nan=False))
+        return 0
     if not sys.stdin.isatty() or not sys.stdout.isatty() or not os.environ.get("TERM"):
         print("İzleme panelini bir Linux konsolunda veya etkileşimli SSH terminalinde açın.", file=sys.stderr)
         return 1

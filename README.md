@@ -1,12 +1,12 @@
 # Ortaksistem Os Panel
 
-Ortaksistem Os Panel, Linux konsolunda ve SSH terminalinde çalışan Türkçe bir sistem izleme paneli. Canlı İzleme görünümü CPU, RAM, disk ve ağ kullanımını gösterir. Donanım ve Aygıtlar görünümlerinden sistem envanterine, PCI ve USB aygıtlarına ulaşabilirsiniz. GPU ölçümleri sürücünün sunduğu verilerle sınırlıdır.
+Ortaksistem Os Panel, Linux konsolunda ve SSH terminalinde çalışan Türkçe bir sistem izleme paneli. Sistem kaynaklarını, donanımı, aygıtları, sağlık sinyallerini ve açıkça yapılandırdığınız sunucuları izleyebilirsiniz.
 
 [Ubuntu ve AlmaLinux kurulum kılavuzu](KURULUM.md)
 
 ## Hızlı kurulum
 
-Python 3.9 veya üzeri, Python'ın `curses` modülü ve UTF-8 destekli bir terminal gerekir. Dağıtımınıza uygun bağımlılıkları kurduktan sonra, erişim yetkiniz olan depoyu indirip paneli açın:
+Python 3.9 veya üzeri, `curses` modülü ve UTF-8 destekli bir terminal gerekir. [Dağıtımınıza uygun bağımlılıkları](KURULUM.md#2-sistem-araçlarını-kurun) kurduktan sonra erişim yetkiniz olan depoyu indirin:
 
 ```bash
 git clone https://github.com/ortaksistem/ortaksistem-linux-monitor.git
@@ -15,27 +15,40 @@ sudo bash install.sh --system
 os
 ```
 
-Yalnızca kendi hesabınıza kurmak için `bash install.sh` ve ardından `~/.local/bin/os` çalıştırın. `~/.local/bin` arama yolundaysa sonraki oturumlarda `os` yeterlidir. Kaynak dizinden doğrudan `python3 monitor.py` ile, AlmaLinux 8.10’da `python3.11 monitor.py` ile çalıştırabilirsiniz.
+Kendi hesabınıza kurmak için `bash install.sh` ve ardından `~/.local/bin/os` çalıştırın. Kaynak dizinden `python3 monitor.py` ile açabilirsiniz. AlmaLinux 8.10’da doğrudan çalıştırırken `python3.11 monitor.py` kullanın.
 
-## Ekranlar ve tuşlar
+## Görünümler ve tuşlar
 
-| Tuş | İşlem |
-| --- | --- |
-| `1` | Canlı İzleme ekranını sabitler |
-| `2` | Donanım ekranını sabitler |
-| `3` | Aygıtlar ekranını sabitler |
-| `4` | Otomatik döngüye döner |
-| `Tab` | Sonraki ekranı açar ve sabitler |
-| `↑` / `↓` veya `Page Up` / `Page Down` | Donanım ve Aygıtlar listelerini kaydırır |
-| `Q` | Paneli kapatır |
+| Tuş | Görünüm | İçerik |
+| --- | --- | --- |
+| `1` | Canlı İzleme | CPU, RAM, disk, ağ, erişilebilir GPU ölçümleri ve süreçler |
+| `2` | Donanım | Sistem bileşenleri ve envanter |
+| `3` | Aygıtlar | PCI ve USB aygıtları |
+| `4` | Sağlık | Erişilebilir sensörler, SMART ve sistem uyarıları |
+| `5` | Geçmiş | Yerel ölçüm geçmişi |
+| `6` | Sunucular | Yapılandırılmış SSH hedeflerinden anlık ölçümler |
+| `7` | Güncellemeler | Yerel paket önbelleğinden güncellenebilir paketler |
+| `8` | Servis ve Yedek | systemd birimleri ve bildirdikleri yedek durumu |
+| `9` | Rapor | `E` ile JSON, `C` ile CSV dışa aktarma |
+| `0` | Otomatik | Sayfalar arasında otomatik döngü |
 
-Panel otomatik modda açılır. Canlı İzleme 30 saniye, Donanım ve Aygıtlar 15’er saniye görünür. Sayfalar doğrudan değişir. Tam grafik düzeni için en az 132 sütun × 64 satıra, dar terminalde kaydırılabilir görünüm için yaklaşık 80 sütun × 24 satıra yer ayırın.
+Panel otomatik modda açılır. Canlı İzleme 30 saniye, diğer sayfalar 15’er saniye görünür. `1`–`9` veya `Tab` seçili sayfayı sabitler. `↑` / `↓` ve `Page Up` / `Page Down` listeleri kaydırır. `Q` paneli kapatır. Tam grafik düzeni için en az 132 sütun × 64 satır kullanın. 80 sütun × 24 satırda dar terminal görünümü açılır.
+
+## Aktarım ve sağlık göstergeleri
+
+Canlı İzleme, seçili ağ arayüzündeki toplam indirme ve yükleme hızını gösterir. Tanınan çalışan aktarım süreçleri `curl`, `wget`, `wget2`, `aria2c`, `rsync`, `scp`, `sftp`, `rclone`, `git-remote-http`, `transmission-da` ve `axel` adlarıyla listelenir. Hızlar ağ arayüzü sayaçlarından, süreç adları sistemin süreç kayıtlarından okunur.
+
+Sıcaklık ve fan ölçümleri, Linux’un erişime açtığı sensör kanallarına bağlıdır. SMART için isteğe bağlı `smartmontools` paketi, desteklenen disk ve uygun okuma izni gerekir. NVIDIA ölçümleri için çalışan sürücü ve `nvidia-smi` gerekir.
+
+## Yapılandırma ve yerel raporlar
+
+Sunucu ve servis örnekleri `XDG_CONFIG_HOME/ortaksistem-os-panel/` altında bulunacak `servers.json` ve `services.json` dosyalarını açıklar. Varsayılan yapılandırma kökü `~/.config` dizinidir. Uzak ölçümler doğrulanmış SSH sunucu anahtarı ve etkileşimsiz kimlik doğrulaması gerektirir. [Yapılandırma örnekleri](KURULUM.md#5-isteğe-bağlı-yapılandırma)
+
+Rapor ekranında `E` ile JSON veya `C` ile CSV dosyası oluşturun. Dosyalar `$XDG_STATE_HOME/ortaksistem-monitor/reports/` altında, varsayılan olarak `~/.local/state/ortaksistem-monitor/reports/` dizininde kalır. Güncelleme listesinin okuduğu paket bilgilerini gerektiğinde dağıtımınızın paket yöneticisiyle yenileyebilirsiniz. [Önbellek ve rapor kılavuzu](KURULUM.md#6-güncelleme-önbelleği-ve-raporlar)
 
 ## Donanım envanteri
 
-Panel bulunduğu sistemde okuyabildiği donanım bilgilerini gösterir. İsteğe bağlı envanter araçları arasında PCI ve USB aygıtları için `lspci` ve `lsusb`, DMI için `dmidecode`, diskler için `lsblk` ve Secure Boot için `mokutil` bulunur. NVIDIA ölçümleri için çalışan sürücü ve `nvidia-smi` gerekir.
-
-Belirli bir envanter anını dosyaya kaydetmek için:
+Panel yerel donanımı okur. PCI ve USB için `lspci` ve `lsusb`, DMI için `dmidecode`, diskler için `lsblk` ve Secure Boot için `mokutil` isteğe bağlıdır. Bir envanter dosyası kaydetmek için:
 
 ```bash
 state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/ortaksistem-monitor"
@@ -44,4 +57,4 @@ ortaksistem-hardware-inventory --output "$state_dir/inventory.json"
 os
 ```
 
-Başka bir konumdaki dosyayı kullanmak için `ORTAKSISTEM_HARDWARE_DATA` değişkenini verin. Cihaz seri numaraları ancak `ortaksistem-hardware-inventory --include-serials` ile açıkça seçildiğinde üretilir. Panel bunları yalnızca kullanıcıya özel izinleri olan dosyadan gösterir. Seri numarası içeren envanterleri ve ekran görüntülerini yerel tutun. Üreticinin bildirmediği veya oturumun okuyamadığı değerler **Bildirilmedi** olarak görünür.
+Başka bir dosya için `ORTAKSISTEM_HARDWARE_DATA` değişkenini kullanın. Seri numaraları `ortaksistem-hardware-inventory --include-serials` ile açıkça seçildiğinde üretilir. Panel bunları kullanıcıya özel izinleri olan dosyadan gösterir. Seri numaralı envanterleri ve ekran görüntülerini yerel tutun.

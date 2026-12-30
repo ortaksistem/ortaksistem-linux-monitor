@@ -23,7 +23,8 @@ if [[ $(uname -s) != Linux ]]; then
 fi
 
 source_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
-files=(monitor.py monitor_cycle.py monitor_hardware.py hardware_inventory.py)
+files=(monitor.py monitor_cycle.py monitor_hardware.py hardware_inventory.py monitor_features.py
+       monitor_health.py monitor_updates.py monitor_servers.py monitor_services.py monitor_report.py)
 for file in "${files[@]}"; do
   if [[ ! -f "$source_dir/$file" ]]; then
     printf 'Eksik kaynak dosyası: %s\n' "$file" >&2

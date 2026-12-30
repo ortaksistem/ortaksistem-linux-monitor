@@ -201,20 +201,20 @@ def compact_page(ui, title, sections, rows, cols):
     ui.text(0, 1, f"Ortaksistem Os Panel  |  {title}", ui.cyan | ui.bold)
     if rows < 6 or cols < 22:
         return
-    ui.navigation(2, 1)
+    content_y = ui.navigation(2, 1) + 2
     entries = []
     for title, items in sections:
         entries.append((title, "", "accent"))
         entries.extend(items)
         entries.append(("", "", ""))
-    height = rows - 6
+    height = max(1, rows - content_y - 2)
     scroll = min(max(0, getattr(ui, "scroll", 0)), max(0, len(entries) - height))
     ui.scroll = scroll
     for index, (label, detail, tone) in enumerate(entries[scroll:scroll + height]):
         if detail:
-            ui.text(index + 4, 2, f"{label:<21} {detail}", style(ui, tone), cols - 3)
+            ui.text(index + content_y, 2, f"{label:<21} {detail}", style(ui, tone), cols - 3)
         else:
-            ui.text(index + 4, 1, label, style(ui, tone), cols - 2)
+            ui.text(index + content_y, 1, label, style(ui, tone), cols - 2)
     ui.text(rows - 2, 1, f"↑/↓ Kaydır  |  {min(scroll + 1, len(entries))}–{min(scroll + height, len(entries))}/{len(entries)}",
             ui.cyan, cols - 2)
 
@@ -255,7 +255,7 @@ def inventory_page(ui, page):
     rows, cols = ui.win.getmaxyx()
     title = "DONANIM ENVANTERİ" if page == 2 else "PCI / USB AYGITLARI"
     sections = hardware_sections(info, private) if page == 2 else device_sections(info, private)
-    if rows < 64 or cols < 132:
+    if rows < 64 or cols < 156:
         compact_page(ui, title, sections, rows, cols)
     else:
         wide_page(ui, title, sections, page, info, rows, cols)

@@ -2,7 +2,7 @@ import time
 
 
 class PageCycle:
-    DURATIONS = (30, 15, 15)
+    DURATIONS = (30,) + (15,) * 8
 
     def __init__(self, page=1, clock=time.monotonic):
         self.clock = clock
@@ -21,10 +21,13 @@ class PageCycle:
         self.automatic = True
         self.select(1)
 
+    def next_page(self, page):
+        return page % len(self.DURATIONS) + 1
+
     def advance(self):
         now = self.clock()
         while self.automatic and now >= self.next_at:
-            self.page = self.page % len(self.DURATIONS) + 1
+            self.page = self.next_page(self.page)
             self.next_at += self.DURATIONS[self.page - 1]
         return self.page
 

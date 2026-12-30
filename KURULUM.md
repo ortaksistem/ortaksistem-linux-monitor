@@ -1,10 +1,10 @@
 # Ortaksistem Os Panel kurulumu
 
-Panel, Linux’un yerel konsolunda ve SSH üzerinden çalışır. Kurulum için Python 3.9 veya üzeri, Python `curses` modülü ve UTF-8 destekli bir terminal gerekir.
+Panel Linux’un yerel konsolunda ve SSH üzerinden çalışır. Python 3.9 veya üzeri, `curses` modülü ve UTF-8 destekli bir terminal gerekir.
 
 ## 1. Paketi indirin
 
-[GitHub deposuna](https://github.com/ortaksistem/ortaksistem-linux-monitor) hesabınızla giriş yaparak **Code → Download ZIP** seçeneğinden kaynakları indirebilirsiniz. Arşivi çıkarıp terminalde proje klasörüne girin. Git kullanıyorsanız:
+Erişim yetkiniz olan [GitHub deposunda](https://github.com/ortaksistem/ortaksistem-linux-monitor) **Code → Download ZIP** seçeneğini kullanabilir veya depoyu klonlayabilirsiniz.
 
 ```bash
 git clone https://github.com/ortaksistem/ortaksistem-linux-monitor.git
@@ -37,7 +37,7 @@ sudo dnf install python3.11 dmidecode pciutils usbutils util-linux
 python3.11 -c 'import curses'
 ```
 
-Diğer Linux dağıtımlarında Python ve `curses` desteğini dağıtımınızın paket yöneticisinden kurun. Donanım araçlarının veya sürücü erişiminin bulunmadığı alanlarda panel **Bildirilmedi** gösterir. [Ubuntu Python paketi](https://packages.ubuntu.com/noble/python3) · [RHEL 8 Python sürümleri](https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/8/html/configuring_basic_system_settings/installing-and-using-dynamic-programming-languages_configuring-basic-system-settings) · [RHEL 9 Python sürümleri](https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/9/html/installing_and_using_dynamic_programming_languages/assembly_installing-and-using-python_installing-and-using-dynamic-programming-languages) · [AlmaLinux 10 sürüm notları](https://wiki.almalinux.org/release-notes/10.0)
+Sıcaklık ve fan değerleri Linux’un erişime açtığı sensörlere bağlıdır. SMART kontrolü için dağıtımınızdan isteğe bağlı `smartmontools` paketini kurabilirsiniz. Ölçüm, aygıtın desteklediği verilere ve oturumun okuma iznine bağlıdır.
 
 ## 3. Paneli kurun ve açın
 
@@ -48,14 +48,14 @@ sudo bash install.sh --system
 os
 ```
 
-Kendi kullanıcı hesabınıza kurmak için:
+Kendi hesabınıza kurmak için:
 
 ```bash
 bash install.sh
 "$HOME/.local/bin/os"
 ```
 
-SSH üzerinden tek komutla açmak için adresi ve kullanıcı adını kendinize göre değiştirin:
+SSH üzerinden açmak için kullanıcı ve sunucu adını değiştirin:
 
 ```bash
 ssh -t kullanici@sunucu '$HOME/.local/bin/os'
@@ -63,9 +63,67 @@ ssh -t kullanici@sunucu '$HOME/.local/bin/os'
 
 ## 4. Görünümleri kullanın
 
-- `1`, `2` veya `3` ile sırasıyla Canlı İzleme, Donanım veya Aygıtlar ekranını sabitleyin.
-- `4` ile 30 / 15 / 15 saniyelik otomatik döngüyü yeniden başlatın.
-- `Tab` ile sonraki ekrana geçin. `↑` / `↓` veya `Page Up` / `Page Down` ile envanteri kaydırın.
-- `Q` ile paneli kapatın.
+| Tuş | Görünüm |
+| --- | --- |
+| `1` | Canlı İzleme |
+| `2` | Donanım |
+| `3` | Aygıtlar |
+| `4` | Sağlık |
+| `5` | Geçmiş |
+| `6` | Sunucular |
+| `7` | Güncellemeler |
+| `8` | Servis ve Yedek |
+| `9` | Rapor |
+| `0` | Otomatik |
+
+Otomatik döngü Canlı İzleme’yi 30 saniye, diğer sayfaları 15’er saniye gösterir. `1`–`9` ile sayfayı, `Tab` ile sıradaki sayfayı sabitleyin. `0` ile döngüyü yeniden başlatın. `↑` / `↓` veya `Page Up` / `Page Down` ile listeleri kaydırın, `Q` ile çıkın.
+
+Canlı İzleme’de indirme ve yükleme hızları seçili ağ arayüzünün toplam RX ve TX ölçümleridir. Tanınan çalışan araçlar süreç adlarıyla gösterilir. [Aktarım göstergelerinin açıklaması](README.md#aktarım-ve-sağlık-göstergeleri)
+
+## 5. İsteğe bağlı yapılandırma
+
+Yapılandırma dizinini oluşturun:
+
+```bash
+config_dir="${XDG_CONFIG_HOME:-$HOME/.config}/ortaksistem-os-panel"
+mkdir -p "$config_dir"
+```
+
+### Sunucular
+
+Yukarıdaki dizinde `servers.json` dosyasını oluşturun:
+
+```json
+{"servers":[{"label":"Demo","target":"user@host","port":22}]}
+```
+
+Uzak sunucuda `os` komutunun arama yolunda bulunması gerekir. Sunucu anahtarı parmak izini güvenilir bir kanaldan doğrulayıp SSH istemcinizin `known_hosts` kaydına alın. Panel, doğrulanmış anahtar ve önceden hazırlanmış etkileşimsiz kimlik doğrulaması kullanır. Açık anahtarınız veya çalışan `ssh-agent` ile uzaktan ölçümü sınayın:
+
+```bash
+ssh -p 22 -o BatchMode=yes -o StrictHostKeyChecking=yes user@host os --snapshot
+```
+
+### Servis ve Yedek
+
+Aynı dizinde `services.json` dosyasını oluşturun:
+
+```json
+{"services":["sshd.service"],"backups":[{"unit":"backup.service","label":"Yedek","max_age_hours":48}]}
+```
+
+Birim adlarını makinenizdeki systemd birimlerine göre değiştirin. Bazı dağıtımlarda SSH hizmeti `ssh.service` adını kullanır. Yedek kartı, birimin bildirdiği son çalışma durumunu ve yaşını değerlendirir.
+
+## 6. Güncelleme önbelleği ve raporlar
+
+Güncellemeler sayfası yerel paket bilgilerini okur. Önbelleği gerektiğinde dağıtımınızın komutuyla yenileyin:
+
+```bash
+sudo apt update       # Ubuntu ve Debian
+sudo dnf makecache    # AlmaLinux
+```
+
+[Ubuntu APT kılavuzu](https://documentation.ubuntu.com/server/how-to/software/package-management/) · [DNF makecache kılavuzu](https://dnf.readthedocs.io/en/latest/command_ref.html#makecache-command)
+
+`9` ile Rapor ekranını açın. `E` JSON, `C` CSV üretir. Dosyalar `$XDG_STATE_HOME/ortaksistem-monitor/reports/` altında kaydedilir. Varsayılan yol `~/.local/state/ortaksistem-monitor/reports/` dizinidir.
 
 Yerel envanter ve seri numarası seçenekleri [README](README.md#donanım-envanteri) bölümünde açıklanır.
