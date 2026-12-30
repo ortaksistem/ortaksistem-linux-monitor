@@ -2,68 +2,133 @@
 
 Panel Linux’un yerel konsolunda ve SSH üzerinden çalışır. Python 3.9 veya üzeri, `curses` modülü ve UTF-8 destekli bir terminal gerekir.
 
-## 1. Paketi indirin
+## Ubuntu kurulumu
 
-[GitHub deposu](https://github.com/ortaksistem/ortaksistem-linux-monitor) herkese açıktır. İndirme sırasında GitHub kullanıcı adı, parola veya erişim anahtarı gerekmez.
-
-```bash
-git clone https://github.com/ortaksistem/ortaksistem-linux-monitor.git &&
-cd ortaksistem-linux-monitor
-```
-
-Git kullanmadan [ZIP dosyasını indirin](https://github.com/ortaksistem/ortaksistem-linux-monitor/archive/refs/heads/main.zip). Arşivi açın ve terminalde `ortaksistem-linux-monitor-main` dizinine geçin.
-
-## 2. Sistem araçlarını kurun
-
-### Ubuntu ve Debian
+### 1. Gerekli paketleri kurun
 
 ```bash
 sudo apt update
-sudo apt install python3 dmidecode pciutils usbutils util-linux
+sudo apt install git python3 dmidecode pciutils usbutils util-linux
 python3 -c 'import curses'
 ```
 
-### AlmaLinux 9 ve 10
+Root oturumunda komutların başındaki `sudo` kısmını kaldırın.
+
+### 2. Paneli indirin ve klasöre geçin
+
+İlk kurulumda:
 
 ```bash
-sudo dnf install python3 dmidecode pciutils usbutils util-linux
-python3 -c 'import curses'
+cd "$HOME"
+git clone https://github.com/ortaksistem/ortaksistem-linux-monitor.git
 ```
 
-### AlmaLinux 8.10
-
-Sistem Python’u eskiyse Python 3.11’i ekleyin. Kurulum betiği uygun yorumlayıcıyı otomatik seçer.
+Ardından indirdiğiniz klasöre geçin. Depo daha önce indirildiyse doğrudan bu komutu çalıştırın:
 
 ```bash
-sudo dnf install python3.11 dmidecode pciutils usbutils util-linux
-python3.11 -c 'import curses'
+cd "$HOME/ortaksistem-linux-monitor"
 ```
 
-Sıcaklık ve fan değerleri Linux’un erişime açtığı sensörlere bağlıdır. SMART kontrolü için dağıtımınızdan isteğe bağlı `smartmontools` paketini kurabilirsiniz. Ölçüm, aygıtın desteklediği verilere ve oturumun okuma iznine bağlıdır.
+### 3. Paneli kurun
 
-## 3. Paneli kurun ve açın
-
-Tüm hesaplara kurmak için:
+Normal kullanıcı oturumunda:
 
 ```bash
 sudo bash install.sh --system
+```
+
+Root oturumunda `bash install.sh --system`, yönetici yetkiniz yoksa `bash install.sh` çalıştırın.
+
+### 4. Paneli açın
+
+```bash
 os
 ```
 
-Kendi hesabınıza kurmak için:
+Yalnız kendi hesabınıza kurduysanız `"$HOME/.local/bin/os"` kullanın. Çıkmak için `Q` tuşuna basın.
+
+## AlmaLinux kurulumu
+
+### 1. Sürümünüze uygun paketleri kurun
+
+AlmaLinux 9 ve 10:
 
 ```bash
-bash install.sh
-"$HOME/.local/bin/os"
+sudo dnf install git python3 dmidecode pciutils usbutils util-linux
+python3 -c 'import curses'
 ```
 
-SSH üzerinden açmak için kullanıcı ve sunucu adını değiştirin:
+AlmaLinux 8.10:
 
 ```bash
-ssh -t kullanici@sunucu '$HOME/.local/bin/os'
+sudo dnf install git python3.11 dmidecode pciutils usbutils util-linux
+python3.11 -c 'import curses'
 ```
 
-## 4. Görünümleri kullanın
+Root oturumunda `sudo` kullanmayın. Kurulum betiği gerekli `curses` modülüne sahip Python 3.9 veya üzerini otomatik seçer.
+
+### 2. Paneli indirin ve klasöre geçin
+
+İlk kurulumda:
+
+```bash
+cd "$HOME"
+git clone https://github.com/ortaksistem/ortaksistem-linux-monitor.git
+```
+
+Ardından indirdiğiniz klasöre geçin. Klasör zaten varsa indirme komutunu tekrarlamayın:
+
+```bash
+cd "$HOME/ortaksistem-linux-monitor"
+```
+
+### 3. Paneli kurun
+
+Normal kullanıcı oturumunda:
+
+```bash
+sudo bash install.sh --system
+```
+
+Root oturumunda `bash install.sh --system`, yönetici yetkiniz yoksa `bash install.sh` çalıştırın.
+
+### 4. Paneli açın
+
+```bash
+os
+```
+
+Yalnız kendi hesabınıza kurduysanız `"$HOME/.local/bin/os"` kullanın. Çıkmak için `Q` tuşuna basın.
+
+## Git kullanmadan ZIP ile kurulum
+
+[ZIP dosyasını indirin](https://github.com/ortaksistem/ortaksistem-linux-monitor/archive/refs/heads/main.zip). Arşivi açıp terminalde `ortaksistem-linux-monitor-main` klasörüne geçin. Dağıtımınıza uygun paketleri kurduktan sonra yukarıdaki **3. adımı** uygulayın ve `os` ile açın.
+
+## Mevcut kurulumu güncelleyin
+
+Git ile indirdiğiniz klasörde:
+
+```bash
+git pull --ff-only
+```
+
+İlk kurulumda kullandığınız `bash install.sh`, `sudo bash install.sh --system` veya `bash install.sh --system` komutunu tekrar çalıştırın.
+
+## Sık karşılaşılan sorunlar
+
+- **`destination path ... already exists`** · Depo zaten indirilmiş. `cd "$HOME/ortaksistem-linux-monitor"` ile klasöre geçip kurulum komutunu çalıştırın.
+- **`os: command not found`** · Kurulum komutunu çalıştırın. Yalnız kendi hesabınıza kurduysanız `"$HOME/.local/bin/os"` ile açın. Sistem geneli kurulumu `command -v os` ile kontrol edebilirsiniz.
+- **GitHub kullanıcı adı istiyor** · `Ctrl+C` ile çıkın ve yukarıdaki klonlama adresini kontrol edin. [Hesapsız ZIP indirme](https://github.com/ortaksistem/ortaksistem-linux-monitor/archive/refs/heads/main.zip)
+
+Ubuntu ve AlmaLinux için SSH üzerinden sistem genelindeki kurulumu açmak üzere kullanıcı ve sunucu adını değiştirin:
+
+```bash
+ssh -t kullanici@sunucu os
+```
+
+Sıcaklık ve fan değerleri erişilebilen Linux sensörlerine bağlıdır. SMART için `smartmontools` isteğe bağlıdır.
+
+## Görünümleri kullanın
 
 | Tuş | Görünüm |
 | --- | --- |
@@ -82,7 +147,7 @@ Otomatik döngü Canlı İzleme’yi 30 saniye, diğer sayfaları 15’er saniye
 
 Canlı İzleme’de indirme ve yükleme hızları seçili ağ arayüzünün toplam RX ve TX ölçümleridir. Tanınan çalışan araçlar süreç adlarıyla gösterilir. [Aktarım göstergelerinin açıklaması](README.md#aktarım-ve-sağlık-göstergeleri)
 
-## 5. İsteğe bağlı yapılandırma
+## İsteğe bağlı yapılandırma
 
 Yapılandırma dizinini oluşturun:
 
@@ -115,7 +180,7 @@ Aynı dizinde `services.json` dosyasını oluşturun:
 
 Birim adlarını makinenizdeki systemd birimlerine göre değiştirin. Bazı dağıtımlarda SSH hizmeti `ssh.service` adını kullanır. Yedek kartı, birimin bildirdiği son çalışma durumunu ve yaşını değerlendirir.
 
-## 6. Güncelleme önbelleği ve raporlar
+## Güncelleme önbelleği ve raporlar
 
 Güncellemeler sayfası yerel paket bilgilerini okur. Önbelleği gerektiğinde dağıtımınızın komutuyla yenileyin:
 

@@ -2,22 +2,50 @@
 
 Ortaksistem Os Panel, Linux konsolunda ve SSH terminalinde çalışan Türkçe bir sistem izleme paneli. Sistem kaynaklarını, donanımı, aygıtları, sağlık sinyallerini ve açıkça yapılandırdığınız sunucuları izleyebilirsiniz.
 
-[Ubuntu ve AlmaLinux kurulum kılavuzu](KURULUM.md)
+[Ubuntu kurulumu](KURULUM.md#ubuntu-kurulumu) · [AlmaLinux kurulumu](KURULUM.md#almalinux-kurulumu)
 
 ## Hızlı kurulum
 
-Python 3.9 veya üzeri, `curses` modülü ve UTF-8 destekli bir Linux terminali gerekir. [Dağıtımınıza uygun bağımlılıkları](KURULUM.md#2-sistem-araçlarını-kurun) kurduktan sonra aşağıdaki komutları çalıştırın. Depoyu indirmek için GitHub hesabı gerekmez.
+Komutları Ubuntu, Debian veya AlmaLinux terminalinde sırayla çalıştırın. İlk kurulumda [Ubuntu](KURULUM.md#ubuntu-kurulumu) veya [AlmaLinux](KURULUM.md#almalinux-kurulumu) için gerekli paketleri kurun.
+
+### 1. Depoyu indirin
+
+Yalnız ilk kurulumda çalıştırın. GitHub hesabı gerekmez.
 
 ```bash
-git clone https://github.com/ortaksistem/ortaksistem-linux-monitor.git &&
-cd ortaksistem-linux-monitor &&
-sudo bash install.sh --system &&
+cd "$HOME"
+git clone https://github.com/ortaksistem/ortaksistem-linux-monitor.git
+```
+
+`ortaksistem-linux-monitor` klasörü zaten varsa **2. adımdan** devam edin. Git kullanmıyorsanız [ZIP dosyasını indirin](https://github.com/ortaksistem/ortaksistem-linux-monitor/archive/refs/heads/main.zip) ve arşivi açın.
+
+### 2. İndirdiğiniz klasöre geçin
+
+```bash
+cd "$HOME/ortaksistem-linux-monitor"
+```
+
+ZIP ile indirdiyseniz açılan `ortaksistem-linux-monitor-main` klasörüne geçin.
+
+### 3. Paneli kurun
+
+Root oturumunda (`[root@sunucu ~]#`):
+
+```bash
+bash install.sh --system
+```
+
+Normal kullanıcı oturumunda sistem geneline kurmak için `sudo bash install.sh --system` çalıştırın. Yönetici yetkiniz yoksa `bash install.sh` ile yalnız kendi hesabınıza kurun.
+
+### 4. Paneli açın
+
+```bash
 os
 ```
 
-Root oturumunda `sudo` olmadan `bash install.sh --system` çalıştırabilirsiniz. Git kurulu değilse [ZIP dosyasını indirin](https://github.com/ortaksistem/ortaksistem-linux-monitor/archive/refs/heads/main.zip), arşivi açın ve kurulum betiğini açılan dizinden çalıştırın.
+Yalnız kendi hesabınıza kurduysanız `"$HOME/.local/bin/os"` kullanın. Panelden çıkmak için `Q` tuşuna basın.
 
-Kendi hesabınıza kurmak için `bash install.sh` ve ardından `~/.local/bin/os` çalıştırın. Kaynak dizinden `python3 monitor.py` ile açabilirsiniz. AlmaLinux 8.10’da doğrudan çalıştırırken `python3.11 monitor.py` kullanın.
+`os: command not found` görürseniz **3. adıma** dönün. [Ayrıntılı kurulum ve sorun giderme kılavuzu](KURULUM.md)
 
 ## Ekran görüntüleri
 
@@ -68,9 +96,9 @@ Sıcaklık ve fan ölçümleri, Linux’un erişime açtığı sensör kanallar�
 
 ## Yapılandırma ve yerel raporlar
 
-Sunucu ve servis örnekleri `XDG_CONFIG_HOME/ortaksistem-os-panel/` altında bulunacak `servers.json` ve `services.json` dosyalarını açıklar. Varsayılan yapılandırma kökü `~/.config` dizinidir. Uzak ölçümler doğrulanmış SSH sunucu anahtarı ve etkileşimsiz kimlik doğrulaması gerektirir. [Yapılandırma örnekleri](KURULUM.md#5-isteğe-bağlı-yapılandırma)
+Sunucu ve servis örnekleri `XDG_CONFIG_HOME/ortaksistem-os-panel/` altında bulunacak `servers.json` ve `services.json` dosyalarını açıklar. Varsayılan yapılandırma kökü `~/.config` dizinidir. Uzak ölçümler doğrulanmış SSH sunucu anahtarı ve etkileşimsiz kimlik doğrulaması gerektirir. [Yapılandırma örnekleri](KURULUM.md#isteğe-bağlı-yapılandırma)
 
-Rapor ekranında `E` ile JSON veya `C` ile CSV dosyası oluşturun. Dosyalar `$XDG_STATE_HOME/ortaksistem-monitor/reports/` altında, varsayılan olarak `~/.local/state/ortaksistem-monitor/reports/` dizininde kalır. Güncelleme listesinin okuduğu paket bilgilerini gerektiğinde dağıtımınızın paket yöneticisiyle yenileyebilirsiniz. [Önbellek ve rapor kılavuzu](KURULUM.md#6-güncelleme-önbelleği-ve-raporlar)
+Rapor ekranında `E` ile JSON veya `C` ile CSV dosyası oluşturun. Dosyalar `$XDG_STATE_HOME/ortaksistem-monitor/reports/` altında, varsayılan olarak `~/.local/state/ortaksistem-monitor/reports/` dizininde kalır. Güncelleme listesinin okuduğu paket bilgilerini gerektiğinde dağıtımınızın paket yöneticisiyle yenileyebilirsiniz. [Önbellek ve rapor kılavuzu](KURULUM.md#güncelleme-önbelleği-ve-raporlar)
 
 ## Donanım envanteri
 
