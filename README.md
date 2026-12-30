@@ -17,6 +17,22 @@ os
 
 Kendi hesabınıza kurmak için `bash install.sh` ve ardından `~/.local/bin/os` çalıştırın. Kaynak dizinden `python3 monitor.py` ile açabilirsiniz. AlmaLinux 8.10’da doğrudan çalıştırırken `python3.11 monitor.py` kullanın.
 
+## Ekran görüntüleri
+
+![Canlı İzleme ekranı](docs/screenshots/01-canli-izleme.png)
+
+- [1. Canlı İzleme](docs/screenshots/01-canli-izleme.png)
+- [2. Donanım](docs/screenshots/02-donanim.png)
+- [3. Aygıtlar](docs/screenshots/03-aygitlar.png)
+- [4. Sağlık](docs/screenshots/04-saglik.png)
+- [5. Kaynak Geçmişi](docs/screenshots/05-kaynak-gecmisi.png)
+- [6. Sunucular](docs/screenshots/06-sunucular.png)
+- [7. Paket Güncellemeleri](docs/screenshots/07-paket-guncellemeleri.png)
+- [8. Servisler ve Yedekler](docs/screenshots/08-servisler-ve-yedekler.png)
+- [9. Yerel Rapor](docs/screenshots/09-yerel-rapor.png)
+
+Özel tanımlayıcılar ekran görüntülerinden çıkarıldı.
+
 ## Görünümler ve tuşlar
 
 | Tuş | Görünüm | İçerik |
