@@ -3,6 +3,7 @@ import json
 import os
 import shutil
 import time
+from textwrap import wrap
 from pathlib import Path
 
 from hardware_inventory import inventory
@@ -197,56 +198,81 @@ def style(ui, tone):
     return {"accent": ui.cyan | ui.bold, "serial": ui.pink}.get(tone, ui.white)
 
 
+def wrapped_entries(entries, width):
+    result = []
+    for label, detail, tone in entries:
+        for index, line in enumerate(wrap(detail, width) or [""]):
+            result.append((label if index == 0 else "", line, tone))
+    return result
+
+
 def compact_page(ui, title, sections, rows, cols):
     ui.text(0, 1, f"Ortaksistem Os Panel  |  {title}", ui.cyan | ui.bold)
     if rows < 6 or cols < 22:
         return
     content_y = ui.navigation(2, 1) + 2
+    height = rows - content_y - 2
+    if height < 1:
+        return
+
+    label_width = min(22, max(8, (cols - 5) // 3))
+    detail_x = 3 + label_width
+    detail_width = cols - detail_x - 1
     entries = []
     for title, items in sections:
         entries.append((title, "", "accent"))
-        entries.extend(items)
+        entries.extend(wrapped_entries(items, detail_width))
         entries.append(("", "", ""))
-    height = max(1, rows - content_y - 2)
+    if entries:
+        entries.pop()
     scroll = min(max(0, getattr(ui, "scroll", 0)), max(0, len(entries) - height))
     ui.scroll = scroll
-    for index, (label, detail, tone) in enumerate(entries[scroll:scroll + height]):
+    for row, (label, detail, tone) in enumerate(entries[scroll:scroll + height], content_y):
         if detail:
-            ui.text(index + content_y, 2, f"{label:<21} {detail}", style(ui, tone), cols - 3)
+            ui.text(row, 2, label, ui.white, label_width)
+            ui.text(row, detail_x, detail, style(ui, tone), detail_width)
         else:
-            ui.text(index + content_y, 1, label, style(ui, tone), cols - 2)
+            ui.text(row, 2, label, style(ui, tone), cols - 3)
+    exit_label = "Q Çıkış"
     ui.text(rows - 2, 1, f"↑/↓ Kaydır  |  {min(scroll + 1, len(entries))}–{min(scroll + height, len(entries))}/{len(entries)}",
-            ui.cyan, cols - 2)
+            ui.cyan, cols - len(exit_label) - 3)
+    ui.right(rows - 2, cols - 2, exit_label, ui.cyan)
 
 
 def wide_page(ui, title, sections, page, info, rows, cols):
     width = min(192, cols - 10)
     width -= (width - 12) % 4
-    left, top = (cols - width) // 2, (rows - 61) // 2
-    right = left + width - 1
+    height = min(61, rows - 2)
+    left, top = (cols - width) // 2, (rows - height) // 2
+    right, footer = left + width - 1, top + height - 1
     column = (width - 4) // 2
-    box_height = 16 if page == 2 else 50
+
+    measurement = f"Ölçüm  {value(info.get('updated'))[:40]}"
+    ui.text(top, left, f"Ortaksistem Os Panel   /   {title}", ui.cyan | ui.bold, width - len(measurement) - 2)
+    ui.right(top, right, measurement, ui.white | ui.bold)
+    divider = ui.navigation(top + 2, left) + 1
+    ui.win.hline(divider, left, curses.ACS_HLINE, width, ui.blue | ui.bold)
+
+    first_box = divider + 2
+    section_rows = (len(sections) + 1) // 2
+    box_height = min(16 if page == 2 else 50, (footer - first_box - section_rows) // section_rows)
     page_height = box_height - 3
-
-    ui.text(top, left, f"Ortaksistem Os Panel   /   {title}", ui.cyan | ui.bold)
-    ui.right(top, right, f"Ölçüm  {value(info.get('updated'))}", ui.white | ui.bold)
-    ui.navigation(top + 2, left)
-    ui.win.hline(top + 3, left, curses.ACS_HLINE, width, ui.blue | ui.bold)
-
+    detail_width = column - 29
+    sections = [(heading, wrapped_entries(entries, detail_width)) for heading, entries in sections]
     maximum = max(0, max((len(entries) for _, entries in sections), default=0) - page_height)
     scroll = min(max(0, getattr(ui, "scroll", 0)), maximum)
     ui.scroll = scroll
     for index, (heading, entries) in enumerate(sections):
-        y = top + 5 + (index // 2) * (box_height + 1)
+        y = first_box + (index // 2) * (box_height + 1)
         x = left + index % 2 * (column + 4)
         ui.box(y, x, box_height, column, heading)
         offset = min(scroll, max(0, len(entries) - page_height))
         for row, (label, detail, tone) in enumerate(entries[offset:offset + page_height], y + 2):
             ui.text(row, x + 3, label, ui.white, 22)
-            ui.text(row, x + 26, detail, style(ui, tone), column - 29)
+            ui.text(row, x + 26, detail, style(ui, tone), detail_width)
 
-    ui.text(top + 60, left, "Tab  Sonraki görünüm  |  ↑/↓ Kaydır", ui.cyan)
-    ui.right(top + 60, right, "Erişilemeyen alanlar: Bildirilmedi", ui.white)
+    ui.text(footer, left, "Tab  Sonraki görünüm  |  ↑/↓ Kaydır", ui.cyan)
+    ui.right(footer, right, "Erişilemeyen alanlar: Bildirilmedi  |  Q Çıkış", ui.white)
 
 
 def inventory_page(ui, page):
@@ -255,7 +281,7 @@ def inventory_page(ui, page):
     rows, cols = ui.win.getmaxyx()
     title = "DONANIM ENVANTERİ" if page == 2 else "PCI / USB AYGITLARI"
     sections = hardware_sections(info, private) if page == 2 else device_sections(info, private)
-    if rows < 64 or cols < 156:
+    if rows < 48 or cols < 156:
         compact_page(ui, title, sections, rows, cols)
     else:
         wide_page(ui, title, sections, page, info, rows, cols)

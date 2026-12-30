@@ -7,6 +7,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from importlib import import_module
 from threading import Lock
+from textwrap import wrap
 
 
 GIB = 1024 ** 3
@@ -379,28 +380,45 @@ class Features:
             count = len(packages)
             lines.append((f"{count} paketin kullanılabilir sürümü var." if count else
                           "Okunan paket listesinde bekleyen güncelleme yok.", "yellow" if count else "green"))
+        if not packages:
+            return lines
+
+        package_rows = []
         for package in packages:
             package = _mapping(package)
-            name = _text(package.get("name"), 55)
-            current = _text(package.get("current"), 45) or "—"
-            latest = _text(package.get("available"), 45) or "—"
-            repository = _text(package.get("repository"), 32)
-            prefix = f"{name:<36} " if width >= 112 else "  "
-            separator = " → "
-            budget = width - len(prefix) - len(separator)
-            current_limit = max(budget // 2, budget - len(latest))
-            latest_limit = max(budget - current_limit, budget - len(current))
-            if len(current) > current_limit:
-                current = current[:current_limit - 1] + "…"
-            if len(latest) > latest_limit:
-                latest = latest[:latest_limit - 1] + "…"
-            if width < 112:
+            package_rows.append((
+                _text(package.get("name"), 55),
+                _text(package.get("current"), 45) or "—",
+                _text(package.get("available"), 45) or "—",
+                _text(package.get("repository"), 32),
+            ))
+        name_width = 36 if width >= 112 else 0
+        prefix_width = name_width + 1 if name_width else 2
+        separator = " → "
+        budget = width - prefix_width - len(separator)
+        longest_current = max(len(current) for _, current, _, _ in package_rows)
+        longest_latest = max(len(latest) for _, _, latest, _ in package_rows)
+        current_width = min(longest_current, max(budget // 2, budget - longest_latest))
+        latest_width = min(longest_latest, budget - current_width)
+        for name, current, latest, repository in package_rows:
+            separate_name = not name_width or len(name) > name_width
+            if separate_name:
                 lines.append((name, "cyan"))
+            prefix = " " * prefix_width if separate_name else f"{name:<{name_width}} "
+            if len(current) > current_width:
+                current = current[:current_width - 1] + "…"
+            if len(latest) > latest_width:
+                latest = latest[:latest_width - 1] + "…"
             versions = [(prefix, "white"), (current, "blue"),
-                        (separator, "white"), (latest, "green")]
+                        (" " * (current_width - len(current)) + separator, "white"), (latest, "green")]
             if repository:
-                versions.append((f"  |  {repository}", "white"))
+                suffix = " " * (latest_width - len(latest)) + f"  |  {repository}"
+                if sum(len(text) for text, _ in versions) + len(suffix) <= width:
+                    versions.append((suffix, "white"))
+                    repository = ""
             lines.append((versions, None))
+            if repository:
+                lines.append((" " * prefix_width + repository, "white"))
         return lines
 
     def _services_lines(self):
@@ -468,46 +486,61 @@ class Features:
             ui.text(3, 1, "Daha geniş bir terminal kullanın.", ui.white)
             ui.win.refresh()
             return
-        width = min(192, cols - 4)
+        width = min(192, cols - (10 if cols >= 156 else 4))
+        if cols >= 156:
+            width -= (width - 12) % 4
         left = (cols - width) // 2
-        ui.text(1, left, "Ortaksistem Os Panel / " + TITLES.get(page, "Panel"), ui.cyan | ui.bold, width)
-        menu_end = ui.navigation(2, left)
+        content_width = width - 4
+        frame_height = min(61, rows - 2) if cols >= 156 and rows >= 48 else rows - 2
+        title_y = (rows - frame_height) // 2
+        footer_y = title_y + frame_height - 1
+        ui.text(title_y, left, "Ortaksistem Os Panel / " + TITLES.get(page, "Panel"), ui.cyan | ui.bold, width)
+        menu_end = ui.navigation(title_y + 2, left)
         if page == 4:
             lines = self._health_lines(data)
         elif page == 5:
-            lines = self._history_lines(width - 4)
+            lines = self._history_lines(content_width)
         elif page == 6:
-            lines = self._servers_lines(width - 4)
+            lines = self._servers_lines(content_width)
         elif page == 7:
-            lines = self._updates_lines(width - 4)
+            lines = self._updates_lines(content_width)
         elif page == 8:
             lines = self._services_lines()
         else:
             lines = self._report_lines(data)
 
-        top = max(5, menu_end + 2)
-        panel_height = rows - top - 2
+        top = max(title_y + 5, menu_end + 2)
+        panel_height = footer_y - top
         if panel_height < 4:
             ui.win.refresh()
             return
         ui.box(top, left, panel_height, width, TITLES.get(page, "Panel"))
+        display_lines = []
+        for line, color in lines:
+            if color is None:
+                display_lines.append((line, color))
+                continue
+            indent = line[:min(2, len(line) - len(line.lstrip()))]
+            display_lines.extend((part, color) for part in wrap(line, content_width, subsequent_indent=indent) or [""])
+
         visible = panel_height - 3
-        ui.scroll = min(max(0, ui.scroll), max(0, len(lines) - visible))
-        for position, (line, color) in enumerate(lines[ui.scroll:ui.scroll + visible], top + 1):
+        ui.scroll = min(max(0, ui.scroll), max(0, len(display_lines) - visible))
+        for position, (line, color) in enumerate(display_lines[ui.scroll:ui.scroll + visible], top + 1):
             if color is not None:
-                ui.text(position, left + 2, line, getattr(ui, color), width - 4)
+                ui.text(position, left + 2, line, getattr(ui, color), content_width)
                 continue
             column = left + 2
-            right = column + width - 4
+            right = column + content_width
             for text, color in line:
                 if column >= right:
                     break
                 style = getattr(ui, color) | (ui.bold if color in ("blue", "green") else 0)
                 ui.text(position, column, text, style, right - column)
                 column += len(text)
-        if len(lines) > visible:
-            start, end = ui.scroll + 1, min(ui.scroll + visible, len(lines))
-            ui.text(rows - 4, left + 2, f"↑/↓ Kaydır  {start}–{end}/{len(lines)}", ui.cyan, width - 4)
-        notice = self.notice()
-        ui.text(rows - 2, left, notice or "Q Çıkış", ui.yellow if notice else ui.white, width)
+        if len(display_lines) > visible:
+            start, end = ui.scroll + 1, min(ui.scroll + visible, len(display_lines))
+            ui.text(footer_y - 2, left + 2, f"↑/↓ Kaydır  {start}–{end}/{len(display_lines)}", ui.cyan, content_width)
+        exit_label = "Q Çıkış"
+        ui.text(footer_y, left, self.notice(), ui.yellow, width - len(exit_label) - 2)
+        ui.right(footer_y, left + width - 1, exit_label, ui.cyan)
         ui.win.refresh()

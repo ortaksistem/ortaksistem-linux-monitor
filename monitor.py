@@ -6,6 +6,7 @@ except ImportError:
 import csv
 import glob
 import json
+import locale
 import os
 import shutil
 import socket
@@ -404,25 +405,32 @@ class Dashboard:
     def display(self, data):
         self.win.erase()
         rows, cols = self.win.getmaxyx()
-        if rows < 64 or cols < 156:
+        if rows < 48 or cols < 156:
             title = "Ortaksistem Os Panel | Canlı İzleme"
             self.text(1, 2, title, self.cyan | self.bold)
             content_y = self.navigation(3, 2) + 2
+            cpu = data["loads"].get("cpu")
+            cpu_temp = data["sensors"].get("cpu_temperature")
+            storage = data["storage"]
+            disk_free = format_value(storage.free / GIB if storage else None, " GiB")
             items = (
-                f"CPU {format_value(data['loads'].get('cpu', 0) * 100, '%') if data['loads'].get('cpu') is not None else '--'}",
-                f"RAM {data['ram_used']/GIB:.1f} / {data['ram']/GIB:.1f} GiB",
-                f"GPU {format_value(data['gpu'][0], '%')} | VRAM {format_value(data['gpu'][1], ' MiB')}",
-                f"Ağ ({data['interface_name'] or '--'}) RX {format_value(data['received'], ' Mbit/s')} | TX {format_value(data['sent'], ' Mbit/s')}",
-                f"CPU {format_value(data['sensors'].get('cpu_temperature'), ' °C')}  |  GPU {format_value(data['gpu'][3], ' °C')}  |  Fan {format_value(data['gpu_fan'], '%', 0)}",
-                self.transfer_text(data),
-                self.activity_text(data),
-                f"Uptime {uptime_label(data['uptime'])} | Yük 1/5/15 dk {load_label(data['load'])}",
+                (f"CPU {format_value(cpu * 100 if cpu is not None else None, '%')}", self.cyan),
+                (f"RAM {data['ram_used']/GIB:.1f} / {data['ram']/GIB:.1f} GiB", self.green),
+                (f"GPU {format_value(data['gpu'][0], '%')} | VRAM {format_value(data['gpu'][1], ' MiB')}", self.pink),
+                (f"DİSK {disk_free} boş | Oku {format_value(data['disk_read'], ' MB/s')} / Yaz {format_value(data['disk_write'], ' MB/s')}", self.green),
+                (f"Ağ ({data['interface_name'] or '--'}) RX {format_value(data['received'], ' Mbit/s')} | TX {format_value(data['sent'], ' Mbit/s')}", self.cyan),
+                (f"CPU {format_value(cpu_temp, ' °C')}  |  GPU {format_value(data['gpu'][3], ' °C')}  |  Fan {format_value(data['gpu_fan'], '%', 0)}", self.heat_style(cpu_temp)),
+                (self.transfer_text(data), self.green),
+                (self.activity_text(data), self.white),
+                (f"Süre {uptime_label(data['uptime'])} | Yük 1/5/15 dk {load_label(data['load'])}", self.white),
             )
-            for index, line in enumerate(items, content_y):
-                self.text(index, 2, line, self.white | self.bold)
-            if rows >= 17:
-                self.draw_processes(data, content_y + len(items) + 1, 2, cols-4,
-                                    min(3, max(0, rows-content_y-len(items)-4)))
+            visible = items[:max(0, rows - 3 - content_y)]
+            for index, (line, color) in enumerate(visible, content_y):
+                self.text(index, 2, line, color | self.bold)
+            process_y = content_y + len(visible) + 1
+            process_count = min(3, rows - 4 - process_y)
+            if process_count > 0:
+                self.draw_processes(data, process_y, 2, cols - 4, process_count)
             notice = self.features.notice() if self.features else ""
             self.text(rows-3, 2, notice, self.yellow | self.bold)
             self.text(rows-2, 2, "0 Otomatik   |   Tab Geçiş   |   Q Çıkış", self.cyan)
@@ -432,7 +440,8 @@ class Dashboard:
         width = min(192, cols - 10)
         width -= (width - 12) % 4
         left = (cols - width) // 2
-        top = (rows - 61) // 2
+        medium = rows < 64
+        top = (rows - (47 if medium else 61)) // 2
         right = left + width - 1
         gutter = 4
         column = (width - gutter) // 2
@@ -473,71 +482,79 @@ class Dashboard:
         for index, tile in enumerate(tiles):
             self.quick(top + 5, tile_left + index * (small + gutter), small, *tile)
 
-        upper = top + 14
-        self.box(upper, left, 16, column, "İŞLEMCİ   /   CPU")
-        self.box(upper, mid, 16, column, "GRAFİK İŞLEMCİSİ / " + (data["gpu_name"] or "VERİ YOK"))
+        upper = top + (13 if medium else 14)
+        panel_height = 11 if medium else 16
+        self.box(upper, left, panel_height, column, "İŞLEMCİ   /   CPU")
+        self.box(upper, mid, panel_height, column, "GRAFİK İŞLEMCİSİ / " + (data["gpu_name"] or "VERİ YOK"))
         self.text(upper + 2, left + 3, "Toplam yük  |  Son 3 dk", self.white)
         cpu_avg, cpu_peak = self.trend("cpu", column - 6)
         cpu_now = format_value(cpu * 100 if cpu is not None else None, "%")
         self.right(upper + 2, left + column - 4, f"Ort. {cpu_avg}%  |  Tepe {cpu_peak}%  |  Şimdi {cpu_now}", self.cyan | self.bold)
-        self.graph(upper + 3, left + 3, 4, column - 6, "cpu", self.cyan)
+        graph_height = 3 if medium else 4
+        self.graph(upper + 3, left + 3, graph_height, column - 6, "cpu", self.cyan)
         step = (column - 7) // 4
         threads = sorted((key for key in data["loads"] if key != "cpu"), key=lambda key: int(key[3:]))
-        for index, thread in enumerate(threads[:16]):
+        thread_count = 4 if medium else 16
+        for index, thread in enumerate(threads[:thread_count]):
             load = data["loads"][thread]
             line, group = divmod(index, 4)
-            cx, cy = left + 3 + group * step, upper + 9 + line
+            cx, cy = left + 3 + group * step, upper + (7 if medium else 9) + line
             self.text(cy, cx, f"{int(thread[3:]):02}", self.white)
             self.bar(cy, cx + 3, max(4, step - 9), load, self.cyan)
             self.right(cy, cx + step - 2, format_value(load * 100 if load is not None else None, "%", 0), self.white)
 
-        self.text(upper + 13, left + 3, f"{self.telemetry.cpu_name}  |  İlk {min(16, len(threads))}/{len(threads)} işlemci", self.white, column - 6)
+        cpu_detail = upper + (8 if medium else 13)
+        self.text(cpu_detail, left + 3, f"{self.telemetry.cpu_name}  |  İlk {min(thread_count, len(threads))}/{len(threads)} işlemci", self.white, column - 6)
         cpu_temp = data["sensors"].get("cpu_temperature")
         fan = next((item for item in data["sensors"].get("fans", [])
                     if "cpu" in item.get("label", "").casefold()), None)
         fan_text = f"{fan['label']} {fan['rpm']:.0f} RPM" if fan else "CPU fanı ölçümü yok"
-        self.text(upper + 14, left + 3, f"CPU {format_value(cpu_temp, ' °C')}   |   {fan_text}", self.heat_style(cpu_temp), column-29)
-        self.bar(upper + 14, left + column - 24, 20, cpu_temp / 100 if cpu_temp is not None else None, self.heat_style(cpu_temp))
+        self.text(cpu_detail + 1, left + 3, f"CPU {format_value(cpu_temp, ' °C')}   |   {fan_text}", self.heat_style(cpu_temp), column-29)
+        self.bar(cpu_detail + 1, left + column - 24, 20, cpu_temp / 100 if cpu_temp is not None else None, self.heat_style(cpu_temp))
         self.text(upper + 2, mid + 3, "GPU yükü  |  Son 3 dk", self.white)
         gpu_avg, gpu_peak = self.trend("gpu", column - 6)
         gpu_now = format_value(gpu, "%", 0)
         self.right(upper + 2, right - 3, f"Ort. {gpu_avg}%  |  Tepe {gpu_peak}%  |  Şimdi {gpu_now}", self.pink | self.bold)
-        self.graph(upper + 3, mid + 3, 4, column - 6, "gpu", self.pink)
-        self.text(upper + 9, mid + 3, "VRAM", self.white)
-        self.right(upper + 9, right - 3, f"{format_value(vram, ' MiB', 0)} / {format_value(vram_total, ' MiB', 0)}", self.pink | self.bold)
-        self.bar(upper + 10, mid + 3, column - 6, vram / vram_total if vram is not None and vram_total else None, self.pink)
-        self.text(upper + 12, mid + 3, f"Sıcaklık {format_value(temp, ' °C')}   |   Güç {format_value(power, ' W')}",
+        self.graph(upper + 3, mid + 3, graph_height, column - (24 if medium else 6), "gpu", self.pink)
+        vram_row = upper + (7 if medium else 9)
+        self.text(vram_row, mid + 3, "VRAM", self.white)
+        self.right(vram_row, right - 3, f"{format_value(vram, ' MiB', 0)} / {format_value(vram_total, ' MiB', 0)}", self.pink | self.bold)
+        self.bar(vram_row + 1, mid + 3, column - 6, vram / vram_total if vram is not None and vram_total else None, self.pink)
+        self.text(upper + (9 if medium else 12), mid + 3, f"Sıcaklık {format_value(temp, ' °C')}   |   Güç {format_value(power, ' W')}",
                   self.heat_style(temp), column - 25)
-        self.bar(upper + 13, mid + 3, max(12, column-25), temp / 100 if temp is not None else None, self.heat_style(temp))
-        self.draw_fan(upper + 11, right - 12, data["gpu_fan"], self.pink if data["gpu_fan"] is not None else self.white | curses.A_DIM)
+        if not medium:
+            self.bar(upper + 13, mid + 3, max(12, column-25), temp / 100 if temp is not None else None, self.heat_style(temp))
+        self.draw_fan(upper + (3 if medium else 11), right - 12, data["gpu_fan"], self.pink if data["gpu_fan"] is not None else self.white | curses.A_DIM)
 
-        lower = top + 31
-        self.box(lower, left, 16, column, "BELLEK   /   DEPOLAMA")
-        self.box(lower, mid, 16, column, "AĞ   /   " + (data["interface_name"] or "ARAYÜZ YOK"))
+        lower = top + (25 if medium else 31)
+        self.box(lower, left, panel_height, column, "BELLEK   /   DEPOLAMA")
+        self.box(lower, mid, panel_height, column, "AĞ   /   " + (data["interface_name"] or "ARAYÜZ YOK"))
         self.text(lower + 2, left + 3, "Kullanılan RAM", self.white)
         self.right(lower + 2, left + column - 4, f"{used/GIB:.2f} / {ram/GIB:.2f} GiB", self.green | self.bold)
         self.bar(lower + 3, left + 3, column - 6, used / ram if ram else None, self.green)
-        self.text(lower + 5, left + 3, f"Önbellek {cache/GIB:.2f} GiB  |  Swap {data['swap_used']/GIB:.2f} / {data['swap']/GIB:.2f} GiB", self.white)
-        self.text(lower + 8, left + 3, f"Dosya sistemi  {data['storage_path']}", self.white, column-30)
+        self.text(lower + (4 if medium else 5), left + 3, f"Önbellek {cache/GIB:.2f} GiB  |  Swap {data['swap_used']/GIB:.2f} / {data['swap']/GIB:.2f} GiB", self.white)
+        disk_row = lower + (6 if medium else 8)
+        self.text(disk_row, left + 3, f"Dosya sistemi  {data['storage_path']}", self.white, column-30)
         if storage and storage.total:
-            self.right(lower + 8, left + column - 4, f"{storage.free/GIB:.1f} GiB boş", self.green | self.bold)
-        self.bar(lower + 9, left + 3, column - 6, 1-storage.free/storage.total if storage and storage.total else None, self.green)
-        self.text(lower + 11, left + 3,
+            self.right(disk_row, left + column - 4, f"{storage.free/GIB:.1f} GiB boş", self.green | self.bold)
+        self.bar(disk_row + 1, left + 3, column - 6, 1-storage.free/storage.total if storage and storage.total else None, self.green)
+        self.text(disk_row + 3, left + 3,
                   f"Okuma {format_value(data['disk_read'], ' MB/s')}  |  Yazma {format_value(data['disk_write'], ' MB/s')}", self.white)
 
         for offset, title, key, color, value in ((2, "ALMA  /  RX", "rx", self.green, data["received"]),
-                                                  (8, "GÖNDERME  /  TX", "tx", self.cyan, data["sent"])):
+                                                  (6 if medium else 8, "GÖNDERME  /  TX", "tx", self.cyan, data["sent"])):
             self.text(lower + offset, mid + 3, f"{title}  |  Ölçek {format_value(data['network_scale'], ' Mbit/s', 0)}", self.white)
             self.right(lower + offset, right - 3, format_value(value, " Mbit/s"), color | self.bold)
-            self.graph(lower + offset + 1, mid + 3, 3, column - 6, key, color, scale=data["network_scale"])
+            self.graph(lower + offset + 1, mid + 3, 2 if medium else 3,
+                       column - 6, key, color, scale=data["network_scale"])
 
-        if data["interface_name"]:
+        if data["interface_name"] and not medium:
             _, rx_peak = self.trend("rx", column - 6, 1)
             _, tx_peak = self.trend("tx", column - 6, 1)
             self.text(lower + 14, mid + 3, f"Yakın dönem tepe   RX {rx_peak} / TX {tx_peak} Mbit/s", self.white)
 
-        hero = top + 48
-        self.box(hero, left, 11, width, "AKTARIMLAR VE İŞLEMLER")
+        hero = top + (37 if medium else 48)
+        self.box(hero, left, 8 if medium else 11, width, "AKTARIMLAR VE İŞLEMLER")
         self.text(hero + 2, left + 3, self.transfer_text(data), self.green | self.bold, column - 6)
         meter_width = max(6, (column - 12) // 2)
         scale = data["network_scale"]
@@ -547,11 +564,12 @@ class Dashboard:
         self.text(hero + 4, left + 3, self.activity_text(data), self.white, column - 6)
         rx_total = format_value(data["rx"] / GIB if data["rx"] is not None else None, " GiB", 2)
         tx_total = format_value(data["tx"] / GIB if data["tx"] is not None else None, " GiB", 2)
-        self.text(hero + 6, left + 3, f"Arayüz sayaçları  İndirilen {rx_total}  |  Yüklenen {tx_total}", self.white, column - 6)
-        self.text(hero + 8, left + 3, f"Süre {uptime_label(data['uptime'])}  |  Yük 1/5/15 dk {load_label(data['load'])}", self.white, column - 6)
+        self.text(hero + (5 if medium else 6), left + 3, f"Arayüz sayaçları  İndirilen {rx_total}  |  Yüklenen {tx_total}", self.white, column - 6)
+        self.text(hero + (6 if medium else 8), left + 3, f"Süre {uptime_label(data['uptime'])}  |  Yük 1/5/15 dk {load_label(data['load'])}", self.white, column - 6)
         self.draw_processes(data, hero + 3, mid + 2, column - 6)
-        self.text(top + 60, left, "Tab  Sonraki sayfa   |   Q  Çıkış", self.cyan)
-        self.right(top + 60, right, "2 sn yenileme", self.white)
+        footer = top + (46 if medium else 60)
+        self.text(footer, left, "Tab  Sonraki sayfa   |   Q  Çıkış", self.cyan)
+        self.right(footer, right, "2 sn yenileme", self.white)
         self.win.refresh()
 
     @staticmethod
@@ -666,6 +684,9 @@ def main():
     if not sys.stdin.isatty() or not sys.stdout.isatty() or not os.environ.get("TERM"):
         print("İzleme panelini bir Linux konsolunda veya etkileşimli SSH terminalinde açın.", file=sys.stderr)
         return 1
+    if locale.nl_langinfo(locale.CODESET).lower().replace("-", "") == "utf8":
+        # Some UTF-8 terminal clients advertise VT100 drawing but display its ASCII codes.
+        os.environ.setdefault("NCURSES_NO_UTF8_ACS", "1")
     try:
         curses.wrapper(lambda screen: Dashboard(screen).run())
     except curses.error as error:

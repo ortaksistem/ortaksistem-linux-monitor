@@ -100,6 +100,52 @@ os
 
 Yalnız kendi hesabınıza kurduysanız `"$HOME/.local/bin/os"` kullanın. Çıkmak için `Q` tuşuna basın.
 
+## CentOS Stream kurulumu
+
+### 1. Gerekli paketleri kurun
+
+CentOS Stream 9 ve 10:
+
+```bash
+sudo dnf install git python3 dmidecode pciutils usbutils util-linux
+python3 -c 'import curses'
+```
+
+Root oturumunda `sudo` kullanmayın. CentOS Stream 10, Intel ve AMD makinelerde x86-64-v3 işlemci desteği ister. CentOS Linux 7 ve 8’in standart kurulumları panelin Python 3.9 gereksinimini karşılamaz.
+
+### 2. Paneli indirin ve klasöre geçin
+
+İlk kurulumda:
+
+```bash
+cd "$HOME"
+git clone https://github.com/ortaksistem/ortaksistem-linux-monitor.git
+```
+
+Depo indirilince veya klasör zaten varsa:
+
+```bash
+cd "$HOME/ortaksistem-linux-monitor"
+```
+
+### 3. Paneli kurun
+
+Normal kullanıcı oturumunda:
+
+```bash
+sudo bash install.sh --system
+```
+
+Root oturumunda `bash install.sh --system`, yalnız kendi hesabınıza kurmak için `bash install.sh` çalıştırın.
+
+### 4. Paneli açın
+
+```bash
+os
+```
+
+Yalnız kendi hesabınıza kurduysanız `"$HOME/.local/bin/os"` kullanın. Çıkmak için `Q` tuşuna basın.
+
 ## Git kullanmadan ZIP ile kurulum
 
 [ZIP dosyasını indirin](https://github.com/ortaksistem/ortaksistem-linux-monitor/archive/refs/heads/main.zip). Arşivi açıp terminalde `ortaksistem-linux-monitor-main` klasörüne geçin. Dağıtımınıza uygun paketleri kurduktan sonra yukarıdaki **3. adımı** uygulayın ve `os` ile açın.
@@ -120,7 +166,7 @@ git pull --ff-only
 - **`os: command not found`** · Kurulum komutunu çalıştırın. Yalnız kendi hesabınıza kurduysanız `"$HOME/.local/bin/os"` ile açın. Sistem geneli kurulumu `command -v os` ile kontrol edebilirsiniz.
 - **GitHub kullanıcı adı istiyor** · `Ctrl+C` ile çıkın ve yukarıdaki klonlama adresini kontrol edin. [Hesapsız ZIP indirme](https://github.com/ortaksistem/ortaksistem-linux-monitor/archive/refs/heads/main.zip)
 
-Ubuntu ve AlmaLinux için SSH üzerinden sistem genelindeki kurulumu açmak üzere kullanıcı ve sunucu adını değiştirin:
+Linux sunucularda SSH üzerinden sistem genelindeki kurulumu açmak üzere kullanıcı ve sunucu adını değiştirin:
 
 ```bash
 ssh -t kullanici@sunucu os
@@ -129,6 +175,8 @@ ssh -t kullanici@sunucu os
 Sıcaklık ve fan değerleri erişilebilen Linux sensörlerine bağlıdır. SMART için `smartmontools` isteğe bağlıdır.
 
 ## Görünümleri kullanın
+
+SSH veya PuTTY terminalinde Türkçe metin ve çizgiler için UTF-8 kodlamasını kullanın. `stty size` önce satır, sonra sütun sayısını gösterir. Genişlik en az 156 sütunsa Canlı İzleme, 48–63 satırda kısa grafik düzenini ve 64 satırdan itibaren tam grafik düzenini açar.
 
 | Tuş | Görünüm |
 | --- | --- |
@@ -186,7 +234,7 @@ Güncellemeler sayfası yerel paket bilgilerini okur. Önbelleği gerektiğinde 
 
 ```bash
 sudo apt update       # Ubuntu ve Debian
-sudo dnf makecache    # AlmaLinux
+sudo dnf makecache    # AlmaLinux ve CentOS Stream
 ```
 
 [Ubuntu APT kılavuzu](https://documentation.ubuntu.com/server/how-to/software/package-management/) · [DNF makecache kılavuzu](https://dnf.readthedocs.io/en/latest/command_ref.html#makecache-command)

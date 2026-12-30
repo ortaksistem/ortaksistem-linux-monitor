@@ -2,11 +2,11 @@
 
 Ortaksistem Os Panel, Linux konsolunda ve SSH terminalinde çalışan Türkçe bir sistem izleme paneli. Sistem kaynaklarını, donanımı, aygıtları, sağlık sinyallerini ve açıkça yapılandırdığınız sunucuları izleyebilirsiniz.
 
-[Ubuntu kurulumu](KURULUM.md#ubuntu-kurulumu) · [AlmaLinux kurulumu](KURULUM.md#almalinux-kurulumu)
+[Ubuntu kurulumu](KURULUM.md#ubuntu-kurulumu) · [AlmaLinux kurulumu](KURULUM.md#almalinux-kurulumu) · [CentOS Stream kurulumu](KURULUM.md#centos-stream-kurulumu)
 
 ## Hızlı kurulum
 
-Komutları Ubuntu, Debian veya AlmaLinux terminalinde sırayla çalıştırın. İlk kurulumda [Ubuntu](KURULUM.md#ubuntu-kurulumu) veya [AlmaLinux](KURULUM.md#almalinux-kurulumu) için gerekli paketleri kurun.
+Komutları Ubuntu, Debian, AlmaLinux veya CentOS Stream terminalinde sırayla çalıştırın. İlk kurulumda [Ubuntu](KURULUM.md#ubuntu-kurulumu), [AlmaLinux](KURULUM.md#almalinux-kurulumu) veya [CentOS Stream](KURULUM.md#centos-stream-kurulumu) için gerekli paketleri kurun.
 
 ### 1. Depoyu indirin
 
@@ -86,7 +86,7 @@ Yalnız kendi hesabınıza kurduysanız `"$HOME/.local/bin/os"` kullanın. Panel
 | `9` | Rapor | `E` ile JSON, `C` ile CSV dışa aktarma |
 | `0` | Otomatik | Sayfalar arasında otomatik döngü |
 
-Panel otomatik modda açılır. Canlı İzleme 30 saniye, diğer sayfalar 15’er saniye görünür. `1`–`9` veya `Tab` seçili sayfayı sabitler. `↑` / `↓` ve `Page Up` / `Page Down` listeleri kaydırır. `Q` paneli kapatır. Tam grafik düzeni için en az 132 sütun × 64 satır kullanın. 80 sütun × 24 satırda dar terminal görünümü açılır.
+Panel otomatik modda açılır. Canlı İzleme 30 saniye, diğer sayfalar 15’er saniye görünür. `1`–`9` veya `Tab` seçili sayfayı sabitler. `↑` / `↓` ve `Page Up` / `Page Down` listeleri kaydırır. `Q` paneli kapatır. Tam grafik düzeni en az 156 sütun × 64 satır ister. 156 sütun ve 48–63 satırda altı kartlı kısa grafik düzeni, daha küçük terminallerde metin görünümü açılır.
 
 ## Aktarım ve sağlık göstergeleri
 
