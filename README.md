@@ -6,30 +6,40 @@ Ortaksistem Os Panel, Linux konsolunda ve SSH terminalinde çalışan Türkçe b
 
 ## Hızlı kurulum
 
-Python 3.9 veya üzeri, `curses` modülü ve UTF-8 destekli bir terminal gerekir. [Dağıtımınıza uygun bağımlılıkları](KURULUM.md#2-sistem-araçlarını-kurun) kurduktan sonra erişim yetkiniz olan depoyu indirin:
+Python 3.9 veya üzeri, `curses` modülü ve UTF-8 destekli bir Linux terminali gerekir. [Dağıtımınıza uygun bağımlılıkları](KURULUM.md#2-sistem-araçlarını-kurun) kurduktan sonra aşağıdaki komutları çalıştırın. Depoyu indirmek için GitHub hesabı gerekmez.
 
 ```bash
-git clone https://github.com/ortaksistem/ortaksistem-linux-monitor.git
-cd ortaksistem-linux-monitor
-sudo bash install.sh --system
+git clone https://github.com/ortaksistem/ortaksistem-linux-monitor.git &&
+cd ortaksistem-linux-monitor &&
+sudo bash install.sh --system &&
 os
 ```
+
+Root oturumunda `sudo` olmadan `bash install.sh --system` çalıştırabilirsiniz. Git kurulu değilse [ZIP dosyasını indirin](https://github.com/ortaksistem/ortaksistem-linux-monitor/archive/refs/heads/main.zip), arşivi açın ve kurulum betiğini açılan dizinden çalıştırın.
 
 Kendi hesabınıza kurmak için `bash install.sh` ve ardından `~/.local/bin/os` çalıştırın. Kaynak dizinden `python3 monitor.py` ile açabilirsiniz. AlmaLinux 8.10’da doğrudan çalıştırırken `python3.11 monitor.py` kullanın.
 
 ## Ekran görüntüleri
 
-![Canlı İzleme ekranı](docs/screenshots/01-canli-izleme.png)
+### Canlı İzleme
 
-- [1. Canlı İzleme](docs/screenshots/01-canli-izleme.png)
-- [2. Donanım](docs/screenshots/02-donanim.png)
-- [3. Aygıtlar](docs/screenshots/03-aygitlar.png)
-- [4. Sağlık](docs/screenshots/04-saglik.png)
-- [5. Kaynak Geçmişi](docs/screenshots/05-kaynak-gecmisi.png)
-- [6. Sunucular](docs/screenshots/06-sunucular.png)
-- [7. Paket Güncellemeleri](docs/screenshots/07-paket-guncellemeleri.png)
-- [8. Servisler ve Yedekler](docs/screenshots/08-servisler-ve-yedekler.png)
-- [9. Yerel Rapor](docs/screenshots/09-yerel-rapor.png)
+[![1. Canlı İzleme ekranı](docs/screenshots/01-canli-izleme.png)](docs/screenshots/01-canli-izleme.png)
+
+| 2. Donanım Bilgileri | 3. Aygıtlar |
+| --- | --- |
+| [![2. Donanım Bilgileri ekranı](docs/screenshots/02-donanim.png)](docs/screenshots/02-donanim.png) | [![3. Aygıtlar ekranı](docs/screenshots/03-aygitlar.png)](docs/screenshots/03-aygitlar.png) |
+
+| 4. Sağlık ve Uyarılar | 5. Kaynak Geçmişi |
+| --- | --- |
+| [![4. Sağlık ve Uyarılar ekranı](docs/screenshots/04-saglik.png)](docs/screenshots/04-saglik.png) | [![5. Kaynak Geçmişi ekranı](docs/screenshots/05-kaynak-gecmisi.png)](docs/screenshots/05-kaynak-gecmisi.png) |
+
+| 6. Sunucular | 7. Paket Güncellemeleri |
+| --- | --- |
+| [![6. Sunucular ekranı](docs/screenshots/06-sunucular.png)](docs/screenshots/06-sunucular.png) | [![7. Paket Güncellemeleri ekranı](docs/screenshots/07-paket-guncellemeleri.png)](docs/screenshots/07-paket-guncellemeleri.png) |
+
+| 8. Servisler ve Yedekler | 9. Yerel Rapor |
+| --- | --- |
+| [![8. Servisler ve Yedekler ekranı](docs/screenshots/08-servisler-ve-yedekler.png)](docs/screenshots/08-servisler-ve-yedekler.png) | [![9. Yerel Rapor ekranı](docs/screenshots/09-yerel-rapor.png)](docs/screenshots/09-yerel-rapor.png) |
 
 Özel tanımlayıcılar ekran görüntülerinden çıkarıldı.
 

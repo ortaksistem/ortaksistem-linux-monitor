@@ -4,12 +4,14 @@ Panel Linux’un yerel konsolunda ve SSH üzerinden çalışır. Python 3.9 veya
 
 ## 1. Paketi indirin
 
-Erişim yetkiniz olan [GitHub deposunda](https://github.com/ortaksistem/ortaksistem-linux-monitor) **Code → Download ZIP** seçeneğini kullanabilir veya depoyu klonlayabilirsiniz.
+[GitHub deposu](https://github.com/ortaksistem/ortaksistem-linux-monitor) herkese açıktır. İndirme sırasında GitHub kullanıcı adı, parola veya erişim anahtarı gerekmez.
 
 ```bash
-git clone https://github.com/ortaksistem/ortaksistem-linux-monitor.git
+git clone https://github.com/ortaksistem/ortaksistem-linux-monitor.git &&
 cd ortaksistem-linux-monitor
 ```
+
+Git kullanmadan [ZIP dosyasını indirin](https://github.com/ortaksistem/ortaksistem-linux-monitor/archive/refs/heads/main.zip). Arşivi açın ve terminalde `ortaksistem-linux-monitor-main` dizinine geçin.
 
 ## 2. Sistem araçlarını kurun
 
