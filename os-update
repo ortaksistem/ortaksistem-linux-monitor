@@ -1,0 +1,114 @@
+#!/usr/bin/env bash
+# ORTAKSISTEM OS updater
+set -euo pipefail
+umask 077
+
+readonly library=/usr/local/lib/ortaksistem-monitor
+readonly origin=https://github.com/ortaksistem/ortaksistem-linux-monitor.git
+readonly version_file="$library/current/VERSION"
+readonly signers="$library/update_allowed_signers"
+readonly version_pattern='(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)'
+export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+
+fail() { printf 'Ortaksistem Os Panel güncellemesi başarısız. %s\n' "$*" >&2; exit 1; }
+
+usage() {
+    printf '%s\n' 'Kullanım: sudo os-update [--check]' \
+        '--check, doğrulanmış yeni sürümü bildirir ve kurulum yapmaz.'
+}
+
+case $#:$* in
+    0:) check_only=false ;;
+    1:--check) check_only=true ;;
+    1:-h|1:--help) usage; exit 0 ;;
+    *) usage >&2; exit 2 ;;
+esac
+
+(( EUID == 0 )) || fail 'Yönetici yetkisi gerekiyor.'
+for program in git ssh-keygen timeout flock; do
+    command -v "$program" >/dev/null || fail "Gerekli sistem aracı bulunamadı: $program"
+done
+
+[[ -d "$library" && ! -L "$library" ]] || fail 'Sistem geneli panel kurulumu bulunamadı.'
+[[ $(stat -c %u -- "$library") == 0 ]] || fail 'Panel dizini root kullanıcısına ait olmalıdır.'
+library_mode=$(stat -c %a -- "$library")
+(( (8#$library_mode & 022) == 0 )) || fail 'Panel dizini yalnızca root tarafından yazılabilir olmalıdır.'
+[[ -f "$signers" && ! -L "$signers" && -s "$signers" ]] || fail 'Kurulu sürüm imza anahtarı bulunamadı.'
+signer_mode=$(stat -c %a -- "$signers")
+[[ $(stat -c %u -- "$signers") == 0 ]] && (( (8#$signer_mode & 022) == 0 )) ||
+    fail 'Kurulu sürüm imza anahtarının dosya izinleri güvenli değil.'
+
+exec 9>"$library/update.lock"
+flock -w 45 9 || fail 'Başka bir güncelleme çalışıyor. Daha sonra tekrar deneyin.'
+
+[[ -f "$version_file" ]] || fail 'Kurulu sürüm bilgisi bulunamadı. Paneli güncel kurulum betiğiyle kurun.'
+installed=$(<"$version_file")
+[[ $installed =~ ^$version_pattern$ ]] || fail 'Kurulu sürüm numarası geçersiz.'
+
+git_safe() {
+    env -i PATH="$PATH" LC_ALL=C GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0 \
+        timeout -k 5s 90s git -c credential.helper= -c core.askPass=/bin/false \
+        -c protocol.allow=never -c protocol.https.allow=always \
+        -c http.sslVerify=true -c http.followRedirects=false -c fetch.fsckObjects=true "$@"
+}
+
+refs=$(git_safe ls-remote --tags --refs "$origin" 'refs/tags/v*') ||
+    fail 'GitHub sürüm listesine ulaşılamadı.'
+versions=()
+while read -r object_id ref; do
+    if [[ $object_id =~ ^[[:xdigit:]]{40,64}$ && $ref =~ ^refs/tags/v($version_pattern)$ ]]; then
+        versions+=("${BASH_REMATCH[1]}")
+    fi
+done <<<"$refs"
+(( ${#versions[@]} > 0 )) || fail 'GitHub üzerinde geçerli kararlı sürüm etiketi bulunamadı.'
+latest=$(printf '%s\n' "${versions[@]}" | sort -V | tail -n 1)
+highest=$(printf '%s\n%s\n' "$installed" "$latest" | sort -V | tail -n 1)
+if [[ $latest == "$installed" || $highest != "$latest" ]]; then
+    printf 'Panel güncel (%s).\n' "$installed"
+    exit 0
+fi
+
+tag=v$latest
+ref="refs/tags/$tag"
+advertised=$(awk -v wanted="$ref" '$2 == wanted { print $1; exit }' <<<"$refs")
+work=$(mktemp -d /tmp/ortaksistem-os-update.XXXXXXXX)
+trap 'rm -rf -- "$work"' EXIT
+repository="$work/repository"
+stage="$work/stage"
+mkdir -- "$repository" "$stage"
+
+git_safe -C "$repository" init --quiet --template= ||
+    fail 'Güncelleme için geçici Git deposu hazırlanamadı.'
+git_safe -C "$repository" fetch --quiet --no-tags --depth=1 "$origin" "$ref:$ref" ||
+    fail 'GitHub sürümü indirilemedi.'
+[[ $(git_safe -C "$repository" rev-parse --verify "$ref") == "$advertised" ]] ||
+    fail 'Sürüm etiketi indirme sırasında değişti. Daha sonra tekrar deneyin.'
+[[ $(git_safe -C "$repository" cat-file -t "$ref") == tag ]] ||
+    fail 'Sürüm etiketi imzalı bir etiket nesnesi değil.'
+
+tag_data=$(git_safe -C "$repository" cat-file tag "$ref")
+tag_headers=$(printf '%s\n' "$tag_data" | sed -n '2,3p')
+expected_headers=$(printf 'type commit\ntag %s' "$tag")
+[[ $tag_headers == "$expected_headers" && $tag_data == *'-----BEGIN SSH SIGNATURE-----'* ]] ||
+    fail 'Sürüm etiketi veya SSH imza biçimi geçersiz.'
+git_safe -C "$repository" -c gpg.format=ssh -c gpg.ssh.allowedSignersFile="$signers" \
+    -c gpg.openpgp.program=/bin/false -c gpg.x509.program=/bin/false verify-tag "$ref" ||
+    fail 'Sürüm imzası kurulu anahtarla doğrulanamadı.'
+
+commit_version=$(git_safe -C "$repository" show "$ref^{commit}:VERSION") ||
+    fail 'İmzalı sürümde VERSION dosyası bulunamadı.'
+[[ $commit_version == "$latest" ]] || fail 'İmzalı sürüm numarası etiketiyle eşleşmiyor.'
+if $check_only; then
+    printf 'Doğrulanmış yeni sürüm %s (kurulu sürüm %s).\n' "$latest" "$installed"
+    exit 0
+fi
+
+git_safe -C "$repository" archive "$ref^{commit}" | tar -x -C "$stage" ||
+    fail 'Doğrulanmış sürüm hazırlanamadı.'
+[[ -f "$stage/install.sh" && ! -L "$stage/install.sh" ]] ||
+    fail 'Doğrulanmış sürümde kurulum betiği bulunamadı.'
+ORTAKSISTEM_UPDATE_FROM="$installed" bash "$stage/install.sh" --system ||
+    fail 'Kurulum tamamlanamadı.'
+[[ -f "$version_file" && $(<"$version_file") == "$latest" ]] ||
+    fail 'Kurulan sürüm doğrulanamadı.'
+printf 'Panel %s sürümüne güncellendi. Açık panel oturumları yeniden açıldığında yeni sürümü kullanır.\n' "$latest"

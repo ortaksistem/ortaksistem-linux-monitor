@@ -47,6 +47,16 @@ Yalnız kendi hesabınıza kurduysanız `"$HOME/.local/bin/os"` kullanın. Panel
 
 `os: command not found` görürseniz **3. adıma** dönün. [Ayrıntılı kurulum ve sorun giderme kılavuzu](KURULUM.md)
 
+## Otomatik güncelleme
+
+Systemd kullanan sunucularda panel klasöründen otomatik güncellemeyi açabilirsiniz:
+
+```bash
+sudo bash install.sh --system --auto-update
+```
+
+Zamanlayıcı GitHub’daki yeni imzalı panel sürümlerini günde bir kez denetler. Açık paneller çıkıp yeniden açıldığında yeni sürümü kullanır. [Etkinleştirme, kontrol ve kapatma adımları](KURULUM.md#otomatik-güncelleme)
+
 ## Ekran görüntüleri
 
 ### Canlı İzleme

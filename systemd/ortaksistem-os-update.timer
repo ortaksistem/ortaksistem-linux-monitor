@@ -1,0 +1,10 @@
+[Unit]
+Description=Ortaksistem Os Panel otomatik güncelleme denetimi
+
+[Timer]
+OnCalendar=daily
+RandomizedDelaySec=45min
+Persistent=yes
+
+[Install]
+WantedBy=timers.target

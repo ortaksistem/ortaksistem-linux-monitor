@@ -160,6 +160,52 @@ git pull --ff-only
 
 İlk kurulumda kullandığınız `bash install.sh`, `sudo bash install.sh --system` veya `bash install.sh --system` komutunu tekrar çalıştırın.
 
+## Otomatik güncelleme
+
+Sistem geneli otomatik güncelleme için çalışan systemd, Git 2.34 veya üzeri, OpenSSH araçları ve `flock` gerekir. Ubuntu’da OpenSSH paketi `openssh-client`, AlmaLinux ve CentOS Stream’de `openssh-clients` adını taşır.
+
+### 1. Güncellemeyi açın
+
+Önce indirdiğiniz klasöre girin ve yeni kurulum dosyalarını alın:
+
+```bash
+cd "$HOME/ortaksistem-linux-monitor" &&
+git pull --ff-only
+```
+
+Otomatik güncellemeyi etkinleştirin:
+
+```bash
+sudo bash install.sh --system --auto-update
+```
+
+Root oturumunda `bash install.sh --system --auto-update` çalıştırın.
+
+### 2. Durumu kontrol edin
+
+```bash
+systemctl list-timers ortaksistem-os-update.timer --all
+sudo os-update --check
+```
+
+Zamanlayıcı günde bir kez sürüm kontrolü yapar. Aynı anda çok sayıda sunucunun bağlanmasını önlemek için çalıştırma saatine rastgele gecikme eklenir. Yeni kararlı sürüm, kurulu imza anahtarıyla doğrulandıktan sonra uygulanır. Panel açıkken kendi sürümüyle çalışmaya devam eder. `Q` ile çıkıp yeniden `os` yazınca yeni sürüm açılır.
+
+### 3. Elle güncelleyin veya zamanlayıcıyı kapatın
+
+Hemen kontrol edip yeni imzalı sürümü kurmak için:
+
+```bash
+sudo os-update
+```
+
+Otomatik denetimi kapatmak için:
+
+```bash
+sudo systemctl disable --now ortaksistem-os-update.timer
+```
+
+Yayımlanan sürümleri [GitHub Releases](https://github.com/ortaksistem/ortaksistem-linux-monitor/releases) sayfasında görebilirsiniz.
+
 ## Sık karşılaşılan sorunlar
 
 - **`destination path ... already exists`** · Depo zaten indirilmiş. `cd "$HOME/ortaksistem-linux-monitor"` ile klasöre geçip kurulum komutunu çalıştırın.

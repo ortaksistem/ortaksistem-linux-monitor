@@ -1,3 +1,8 @@
 *.py text eol=lf
 *.sh text eol=lf
 *.md text eol=lf
+os-update text eol=lf
+systemd/* text eol=lf
+.gitattributes text eol=lf
+VERSION text eol=lf
+update_allowed_signers text eol=lf

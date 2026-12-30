@@ -1,0 +1,19 @@
+[Unit]
+Description=Ortaksistem Os Panel imzalı sürüm güncellemesi
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=/usr/local/bin/os-update
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/os-update
+TimeoutStartSec=5min
+UMask=0022
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ReadWritePaths=/usr/local/bin /usr/local/lib/ortaksistem-monitor
