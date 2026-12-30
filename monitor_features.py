@@ -385,11 +385,22 @@ class Features:
             current = _text(package.get("current"), 45) or "—"
             latest = _text(package.get("available"), 45) or "—"
             repository = _text(package.get("repository"), 32)
-            versions = f"{current} → {latest}" + (f"  |  {repository}" if repository else "")
-            if width >= 112:
-                lines.append((f"{name:<36} {versions}", "white"))
-            else:
-                lines.extend(((name, "cyan"), ("  " + versions, "white")))
+            prefix = f"{name:<36} " if width >= 112 else "  "
+            separator = " → "
+            budget = width - len(prefix) - len(separator)
+            current_limit = max(budget // 2, budget - len(latest))
+            latest_limit = max(budget - current_limit, budget - len(current))
+            if len(current) > current_limit:
+                current = current[:current_limit - 1] + "…"
+            if len(latest) > latest_limit:
+                latest = latest[:latest_limit - 1] + "…"
+            if width < 112:
+                lines.append((name, "cyan"))
+            versions = [(prefix, "white"), (current, "blue"),
+                        (separator, "white"), (latest, "green")]
+            if repository:
+                versions.append((f"  |  {repository}", "white"))
+            lines.append((versions, None))
         return lines
 
     def _services_lines(self):
@@ -483,7 +494,17 @@ class Features:
         visible = panel_height - 3
         ui.scroll = min(max(0, ui.scroll), max(0, len(lines) - visible))
         for position, (line, color) in enumerate(lines[ui.scroll:ui.scroll + visible], top + 1):
-            ui.text(position, left + 2, line, getattr(ui, color), width - 4)
+            if color is not None:
+                ui.text(position, left + 2, line, getattr(ui, color), width - 4)
+                continue
+            column = left + 2
+            right = column + width - 4
+            for text, color in line:
+                if column >= right:
+                    break
+                style = getattr(ui, color) | (ui.bold if color in ("blue", "green") else 0)
+                ui.text(position, column, text, style, right - column)
+                column += len(text)
         if len(lines) > visible:
             start, end = ui.scroll + 1, min(ui.scroll + visible, len(lines))
             ui.text(rows - 4, left + 2, f"↑/↓ Kaydır  {start}–{end}/{len(lines)}", ui.cyan, width - 4)
